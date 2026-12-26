@@ -23,3 +23,9 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="VidIntel AI", lifespan=lifespan)
 app.add_middleware(RequestLogging)
+
+
+@app.get("/api/v1/health")
+async def health() -> dict[str, str]:
+    """Check API liveness without probing databases or the GPU."""
+    return {"status": "ok"}

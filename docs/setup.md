@@ -379,3 +379,18 @@ $r.Headers['X-Request-ID']
 
 Expect 200 and a matching request.completed event at INFO level without
 the query value. Ctrl+C emits app.stopped on normal shutdown.
+
+## API liveness
+
+With Uvicorn running, use a second PowerShell terminal.
+
+```powershell
+$r = Invoke-WebRequest -UseBasicParsing 'http://127.0.0.1:8000/api/v1/health'
+$r.StatusCode
+$r.Content
+$r.Headers['X-Request-ID']
+```
+
+Expect HTTP 200 and `{"status":"ok"}`. At INFO level the request ID should
+match the log entry for `/api/v1/health`. This confirms the API can respond.
+PostgreSQL, Qdrant and GPU availability are outside this check.
