@@ -18,6 +18,7 @@ The following components are available:
 - GPU-enabled PyTorch
 - OpenAI CLIP ViT-B/32 inference
 - PostgreSQL and Qdrant infrastructure
+- Shared Qdrant REST client and read-only connectivity check (`python -m scripts.check_qdrant`)
 - SQLAlchemy sessions and a PostgreSQL smoke test (`python -m scripts.check_postgres`)
 - Alembic migration history with an empty application schema (see [setup](docs/setup.md))
 - GPU and CLIP verification scripts

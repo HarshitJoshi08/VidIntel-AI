@@ -14,13 +14,20 @@ from pydantic import ValidationError
 
 from backend.app.config import Settings
 from backend.app.main import lifespan
-from backend.app.observability import RequestLogging
+from backend.app.observability import RequestLogging, create_logger
 
 
 class LoggingTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.secret = secrets.token_hex(16)
-        self.output = self.enterContext(redirect_stderr(io.StringIO()))
+        self.output = io.StringIO()
+
+        def capture_logger(level):
+            # Bind only the application handler to this buffer, leaving asyncio on stderr.
+            with redirect_stderr(self.output):
+                return create_logger(level)
+
+        self.enterContext(patch("backend.app.main.create_logger", side_effect=capture_logger))
         self.app = FastAPI(lifespan=lifespan)
         self.app.add_middleware(RequestLogging)
 

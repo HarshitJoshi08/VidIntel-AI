@@ -452,3 +452,25 @@ apply the baseline again. Future downgrades may remove data.
 Create manual revisions with `python -m alembic revision -m "describe change"`.
 Review both functions in backend/migrations/versions before applying a change.
 Autogeneration is disabled until model metadata is available.
+
+## Qdrant REST connectivity
+
+Use the activated backend environment and existing root configuration.
+The default QDRANT_URL is http://127.0.0.1:6333. From the repository root run
+
+```powershell
+python -m pip install --only-binary=:all: -r .\backend\windows-base.lock
+python -m pip check
+docker compose up -d qdrant
+python -m scripts.check_qdrant
+$LASTEXITCODE
+```
+
+Expect exit code 0 and a collection count. Zero is valid. The check lists
+collections without displaying names or writing vectors. On failure check
+Docker Desktop, the published port and QDRANT_URL.
+
+Each API process owns one synchronous REST client with a five-second timeout.
+It bypasses environment proxies for local access and skips the startup version
+probe so liveness stays independent of Qdrant. The client closes at shutdown.
+Recheck client compatibility when changing the server or Python package.
