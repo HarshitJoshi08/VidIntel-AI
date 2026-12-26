@@ -474,3 +474,22 @@ Each API process owns one synchronous REST client with a five-second timeout.
 It bypasses environment proxies for local access and skips the startup version
 probe so liveness stays independent of Qdrant. The client closes at shutdown.
 Recheck client compatibility when changing the server or Python package.
+
+## API readiness
+
+With Uvicorn running, use a second PowerShell window. This command shows
+the response headers and JSON even when a dependency is unavailable.
+
+```powershell
+curl.exe -i http://127.0.0.1:8000/api/v1/ready
+```
+
+Expect HTTP 200 and `{"ready":true,"postgres":true,"qdrant":true}` when
+both services respond. HTTP 503 sets ready and each failing service to false.
+Check the affected service with `python -m scripts.check_postgres` or
+`python -m scripts.check_qdrant`.
+
+Each request runs SELECT 1 and lists Qdrant collections in sequence.
+Timeouts can add up. An empty collection list is valid. This check covers
+connectivity only. It skips schema, vector contents, CLIP and GPU checks.
+Use GET /api/v1/health for independent API liveness.
