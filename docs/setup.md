@@ -348,7 +348,34 @@ $py = ".\backend\.venv\Scripts\python.exe"
 & $py -m pip install --only-binary=:all: -r backend/windows-base.lock
 & $py -m pip check
 & $py -m unittest discover -s tests -v
-& $py -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
+& $py -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
 Check /openapi.json for the VidIntel AI title. Stop with Ctrl+C.
+
+## 15. Application logging
+
+LOG_LEVEL accepts DEBUG, INFO (default), WARNING or ERROR. Restart after
+changing it. Application events go to stderr as one JSON object per line.
+Uvicorn lifecycle messages remain separate. Use --no-access-log as shown
+above to avoid a second request log containing raw paths and query strings.
+Other servers and proxies need their own logging policies.
+
+Each HTTP response carries a fresh X-Request-ID, also available through
+request.state.request_id. Match it to request_id in the log. The route
+is a template when available and null for unmatched paths. Logs omit raw
+paths, queries, headers, bodies and exception text. Duration measures the
+ASGI call in milliseconds, including streaming and background work.
+Unhandled errors before headers produce a generic 500. A failure after
+headers aborts the response and retains the original status in the log.
+
+With the server running, use a second PowerShell window:
+
+```powershell
+$r = Invoke-WebRequest -UseBasicParsing 'http://127.0.0.1:8000/openapi.json?probe=omit-me'
+$r.StatusCode
+$r.Headers['X-Request-ID']
+```
+
+Expect 200 and a matching request.completed event at INFO level without
+the query value. Ctrl+C emits app.stopped on normal shutdown.

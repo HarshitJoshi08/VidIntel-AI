@@ -13,6 +13,7 @@ The following components are available:
 
 - React and TypeScript development frontend
 - FastAPI entry point and repository checks
+- JSON lifecycle and request logs with server-generated request IDs
 - OpenCV and FFmpeg tooling
 - GPU-enabled PyTorch
 - OpenAI CLIP ViT-B/32 inference
@@ -151,7 +152,7 @@ Push-Location frontend
 npx.cmd --yes @biomejs/biome@2.6.12 check src vite.config.ts
 Pop-Location
 docker compose config --quiet
-& $py -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
+& $py -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
 Open http://127.0.0.1:8000/docs to see the empty API schema. Stop with Ctrl+C.

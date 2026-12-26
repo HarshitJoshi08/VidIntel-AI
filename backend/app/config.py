@@ -18,6 +18,8 @@ class Settings(BaseSettings):
         str_strip_whitespace=True,
     )
 
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+
     postgres_user: str = Field(default="vidintel", min_length=1)
     postgres_db: str = Field(default="vidintel", min_length=1)
     postgres_host: str = Field(default="127.0.0.1", min_length=1)

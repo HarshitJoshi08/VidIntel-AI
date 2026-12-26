@@ -6,12 +6,20 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from .config import load_settings
+from .observability import RequestLogging, create_logger, emit
 
 
 @asynccontextmanager
 async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     application.state.settings = load_settings()
-    yield
+    logger = create_logger(application.state.settings.log_level)
+    application.state.logger = logger
+    emit(logger, "app.started")
+    try:
+        yield
+    finally:
+        emit(logger, "app.stopped")
 
 
 app = FastAPI(title="VidIntel AI", lifespan=lifespan)
+app.add_middleware(RequestLogging)
