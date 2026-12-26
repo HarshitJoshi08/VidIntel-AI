@@ -22,14 +22,14 @@ def main() -> None:
 
     model.eval()
 
-    image = preprocess(
-        Image.new("RGB", (224, 224), "red")
-    ).unsqueeze(0)
+    image = preprocess(Image.new("RGB", (224, 224), "red")).unsqueeze(0)
 
-    tokens = clip.tokenize([
-        "the color red",
-        "the color blue",
-    ])
+    tokens = clip.tokenize(
+        [
+            "the color red",
+            "the color blue",
+        ]
+    )
 
     with torch.inference_mode():
         x = normalize(model.encode_image(image.to(device)).float())
@@ -37,9 +37,7 @@ def main() -> None:
 
         for features, rows in [(x, 1), (y, 2)]:
             if features.device != device or features.shape != (rows, 512):
-                raise SystemExit(
-                    "Unexpected embedding device or dimensions."
-                )
+                raise SystemExit("Unexpected embedding device or dimensions.")
 
             torch.testing.assert_close(
                 features.norm(dim=1),
@@ -56,9 +54,7 @@ def main() -> None:
     print(f"Cosine scores red={red:.4f} blue={blue:.4f}")
 
     if not red > blue:
-        raise SystemExit(
-            "Red did not outrank blue. Review preprocessing and weights."
-        )
+        raise SystemExit("Red did not outrank blue. Review preprocessing and weights.")
 
     print("PASS: ViT-B/32 image and text embeddings on CUDA")
 

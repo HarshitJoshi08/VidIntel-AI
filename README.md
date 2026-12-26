@@ -45,7 +45,8 @@ playback are not implemented yet.
 ```text
 VidIntel-AI/
 ├── backend/
-│   ├── app/ (FastAPI package and ASGI entry point and settings)
+│   ├── app/ (API, settings, logging and database clients)
+│   ├── migrations/ (Alembic environment and versioned revisions)
 │   ├── requirements-dev.txt
 │   ├── requirements.txt
 │   ├── requirements-gpu.txt
@@ -62,15 +63,20 @@ VidIntel-AI/
 │   ├── tsconfig.json
 │   └── vite.config.ts
 ├── tests/ (unit and opt-in integration tests)
+├── alembic.ini
 ├── pyproject.toml
 ├── scripts/
 │   ├── check_gpu.py
+│   ├── check_postgres.py
+│   ├── check_qdrant.py
 │   └── smoke_test_clip.py
 ├── docs/
 │   └── setup.md
 ├── docker-compose.yml
 ├── .env.example
 ├── .gitignore
+├── .gitattributes
+├── LICENSE (MIT placeholder)
 └── README.md
 ```
 
@@ -148,8 +154,8 @@ root so both database services use the same local configuration.
 $py = ".\backend\.venv\Scripts\python.exe"
 & $py -m pip install -r backend/requirements-dev.txt
 & $py -m unittest discover -s tests -v
-& $py -m ruff check backend/app tests scripts
-& $py -m ruff format --check backend/app tests
+& $py -m ruff check backend/app backend/migrations tests scripts
+& $py -m ruff format --check backend/app backend/migrations tests scripts
 npm.cmd --prefix frontend ci
 npm.cmd --prefix frontend run build
 Push-Location frontend
@@ -159,7 +165,7 @@ docker compose config --quiet
 & $py -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
-Open http://127.0.0.1:8000/docs to try the liveness check. Stop with Ctrl+C.
+Open http://127.0.0.1:8000/docs to try the liveness and readiness checks. Stop with Ctrl+C.
 
 Run the [read-only integration tests](docs/setup.md#service-integration-tests)
 separately with PostgreSQL and Qdrant running. Default unit discovery skips them.

@@ -6,16 +6,10 @@ import torch
 def verify_gpu() -> torch.device:
     available = torch.cuda.is_available()
 
-    print(
-        f"torch={torch.__version__} "
-        f"runtime={torch.version.cuda} "
-        f"available={available}"
-    )
+    print(f"torch={torch.__version__} runtime={torch.version.cuda} available={available}")
 
     if not available or torch.version.cuda != "12.8":
-        raise SystemExit(
-            "Check the active interpreter, cu128 wheels and NVIDIA driver."
-        )
+        raise SystemExit("Check the active interpreter, cu128 wheels and NVIDIA driver.")
 
     device = torch.device("cuda:0")
     name = torch.cuda.get_device_name(device)
@@ -23,17 +17,12 @@ def verify_gpu() -> torch.device:
     print(f"GPU={name}")
 
     if "RTX 3050" not in name:
-        raise SystemExit(
-            "Unexpected GPU at cuda:0. Check device ordering."
-        )
+        raise SystemExit("Unexpected GPU at cuda:0. Check device ordering.")
 
     x = torch.ones((32, 32), device=device)
     result = x @ x
 
-    print(
-        f"allocated={result.device} "
-        f"bytes={torch.cuda.memory_allocated(device)}"
-    )
+    print(f"allocated={result.device} bytes={torch.cuda.memory_allocated(device)}")
 
     if result.device != device or not (result == 32).all().item():
         raise SystemExit("CUDA matrix multiplication failed.")
