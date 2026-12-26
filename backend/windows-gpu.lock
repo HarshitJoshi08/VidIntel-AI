@@ -1,0 +1,12 @@
+-r windows-base.lock
+filelock==4.7.0
+fsspec==2026.9.0
+jinja2==3.1.6
+MarkupSafe==3.0.4
+mpmath==1.3.0
+networkx==3.6.1
+pillow==13.0.0
+setuptools==65.5.0
+sympy==1.14.0
+torch==2.11.0+cu128
+torchvision==0.26.0+cu128
