@@ -418,3 +418,37 @@ persistent slots and one overflow slot. Pool checkout and connection
 attempts each have a five-second timeout. Shutdown disposes the pool.
 Use `Depends(get_session)` in synchronous handlers and explicitly commit
 successful writes. Session cleanup rolls back outstanding transactions.
+
+## PostgreSQL migration history
+
+Run from the repository root with the backend virtual environment active.
+Refresh dependencies from `backend/windows-base.lock`. Preview the baseline
+without connecting to PostgreSQL.
+
+```powershell
+python -m alembic heads
+python -m alembic history
+python -m alembic upgrade 0001_baseline --sql
+```
+
+For a fresh development database, verify the target in your local settings
+and review the SQL first. The baseline creates only Alembic's version table.
+Stop if the database already has an unrelated migration history.
+
+```powershell
+python -m alembic current
+python -m alembic upgrade 0001_baseline
+python -m alembic current
+```
+
+Expect `0001_baseline (head)` at this revision. FastAPI startup never applies
+migrations. Online commands use the same settings as the API. Never put
+credentials in alembic.ini.
+
+Only on a disposable test database at this baseline, verify rollback with
+`python -m alembic downgrade base`. The version table stays empty until you
+apply the baseline again. Future downgrades may remove data.
+
+Create manual revisions with `python -m alembic revision -m "describe change"`.
+Review both functions in backend/migrations/versions before applying a change.
+Autogeneration is disabled until model metadata is available.

@@ -4,3 +4,4 @@ opencv-python-headless==4.13.0.92
 pydantic-settings==2.16.4
 SQLAlchemy==2.1.10
 psycopg[binary]==3.3.11
+alembic==1.20.1

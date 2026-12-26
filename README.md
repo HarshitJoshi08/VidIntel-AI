@@ -19,6 +19,7 @@ The following components are available:
 - OpenAI CLIP ViT-B/32 inference
 - PostgreSQL and Qdrant infrastructure
 - SQLAlchemy sessions and a PostgreSQL smoke test (`python -m scripts.check_postgres`)
+- Alembic migration history with an empty application schema (see [setup](docs/setup.md))
 - GPU and CLIP verification scripts
 
 Video upload, frame indexing, semantic search and timestamp-based
