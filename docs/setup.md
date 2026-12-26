@@ -322,3 +322,33 @@ Identify the existing listener before changing configuration.
 - [Qdrant](https://qdrant.tech/documentation/)
 - [PostgreSQL](https://www.postgresql.org/docs/)
 - [FFmpeg](https://ffmpeg.org/download.html)
+## 14. FastAPI configuration
+
+Run from the repository root. Keep your existing private .env file.
+The host API reads the root .env as UTF-8. Process environment variables
+take precedence. Restart the server after changes. Unknown .env keys fail
+validation. POSTGRES_PASSWORD must be nonblank. The other settings default
+to the values in .env.example. Changing a client address does not change
+the ports published by Docker.
+
+STORAGE_DIR defaults to storage under the repository root, with videos and
+thumbnails subdirectories. Relative paths resolve from the repository root.
+Use an ignored directory or an absolute path outside the checkout. The API
+creates no directories at startup. MAX_UPLOAD_MB (decimal MB) and
+FRAME_INTERVAL_SECONDS must be positive. CLIP_MODEL is ViT-B/32.
+CLIP_DEVICE accepts cuda:0 or cpu. CLIP_BATCH_SIZE accepts 1 through 8.
+CLIP_CACHE_DIR is optional. Export it in PowerShell for the standalone smoke
+test, which does not read .env. These processing settings are validated only.
+No media processing, database connection or model loading occurs on startup.
+
+For an existing Phase 3A environment, refresh the base packages and verify:
+
+```powershell
+$py = ".\backend\.venv\Scripts\python.exe"
+& $py -m pip install --only-binary=:all: -r backend/windows-base.lock
+& $py -m pip check
+& $py -m unittest discover -s tests -v
+& $py -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
+```
+
+Check /openapi.json for the VidIntel AI title. Stop with Ctrl+C.

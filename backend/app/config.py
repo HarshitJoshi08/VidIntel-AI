@@ -1,0 +1,75 @@
+"""Validated host settings shared by the API and future processing services."""
+
+from pathlib import Path
+from typing import Literal
+
+from pydantic import Field, HttpUrl, SecretStr, ValidationError, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=ROOT / ".env",
+        env_file_encoding="utf-8-sig",
+        hide_input_in_errors=True,
+        frozen=True,
+        str_strip_whitespace=True,
+    )
+
+    postgres_user: str = Field(default="vidintel", min_length=1)
+    postgres_db: str = Field(default="vidintel", min_length=1)
+    postgres_host: str = Field(default="127.0.0.1", min_length=1)
+    postgres_port: int = Field(default=5432, ge=1, le=65535)
+    postgres_password: SecretStr = Field(repr=False, exclude=True)
+    qdrant_url: HttpUrl = Field(default="http://127.0.0.1:6333", repr=False)
+
+    storage_dir: Path = Path("storage")
+    max_upload_mb: int = Field(default=500, gt=0)
+    frame_interval_seconds: float = Field(default=2, gt=0, allow_inf_nan=False)
+    clip_model: Literal["ViT-B/32"] = "ViT-B/32"
+    clip_device: Literal["cuda:0", "cpu"] = "cuda:0"
+    clip_batch_size: int = Field(default=4, ge=1, le=8)
+    clip_cache_dir: Path | None = None
+
+    @field_validator("postgres_password")
+    @classmethod
+    def require_password(cls, value: SecretStr) -> SecretStr:
+        if not value.get_secret_value().strip():
+            raise ValueError("a nonblank password is required")
+        return value
+
+    @field_validator("storage_dir", "clip_cache_dir", mode="before")
+    @classmethod
+    def resolve_directory(cls, value: str | Path | None) -> Path | None:
+        if value is None:
+            return None
+        if not str(value).strip():
+            raise ValueError("a directory is required")
+        path = (ROOT / Path(value).expanduser()).resolve()
+        if path == ROOT:
+            raise ValueError("choose a separate directory")
+        return path
+
+    @property
+    def videos_dir(self) -> Path:
+        return self.storage_dir / "videos"
+
+    @property
+    def thumbnails_dir(self) -> Path:
+        return self.storage_dir / "thumbnails"
+
+
+def load_settings() -> Settings:
+    """Report invalid field names without logging configuration values."""
+    try:
+        return Settings()
+    except ValidationError as exc:
+        issues = ", ".join(
+            f"{error['loc'][0].upper()} ({error['type']})"
+            for error in exc.errors(include_input=False)
+        )
+        raise RuntimeError(
+            f"Check .env and environment variables against .env.example: {issues}"
+        ) from None

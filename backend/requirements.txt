@@ -1,3 +1,4 @@
 fastapi==0.168.5
 uvicorn==0.58.0
-opencv-python-headless==4.13.0.92   
+opencv-python-headless==4.13.0.92
+pydantic-settings==2.16.4
