@@ -14,3 +14,56 @@ storage/
 *.sqlite*
 *.db
 *.pt
+# Python and frontend tooling
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage*
+coverage/
+htmlcov/
+build/
+.vite/
+*.tsbuildinfo
+# Editors and logs
+.vscode/
+.idea/
+*.iml
+*.log
+logs/
+.DS_Store
+Thumbs.db
+# Credentials
+secrets/
+*.pem
+*.key
+*.pfx
+*.p12
+.envrc
+# Local media and model caches
+uploads/
+videos/
+frames/
+extracted_frames/
+thumbnails/
+.cache/
+model_cache/
+weights/
+*.pth
+*.onnx
+*.safetensors
+*.ckpt
+*.MP4
+*.m4v
+*.mpeg
+*.mpg
+*.flv
+*.wmv
+# Local databases
+pgdata/
+postgres_data/
+qdrant_storage/
+qdrant_data/
+*.db-*
+*.dump
