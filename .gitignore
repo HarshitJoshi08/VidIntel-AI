@@ -1,0 +1,16 @@
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+node_modules/
+dist/
+storage/
+*.mp4
+*.mov
+*.mkv
+*.avi
+*.webm
+*.sqlite*
+*.db
+*.pt
