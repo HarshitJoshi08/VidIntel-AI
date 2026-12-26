@@ -1,0 +1,324 @@
+# VidIntel AI — Windows Development Setup
+
+## 1. Validated environment
+
+The initial development environment was tested with:
+
+| Component | Version |
+|---|---|
+| Operating system | Windows 11 Home x64 |
+| Python | 3.11.9 |
+| Node.js | 24.21.0 |
+| npm | 11.19.0 |
+| Git | 2.51.2.windows.1 |
+| FFmpeg | 9.1 |
+| Docker Engine | 29.10.2 |
+| Docker Compose | 5.8.1 |
+| WSL | 3.0.5.0 |
+| NVIDIA driver | 617.71 |
+| GPU | NVIDIA RTX 3050 6GB Laptop GPU |
+| PyTorch | 2.11.0+cu128 |
+| Torchvision | 0.26.0+cu128 |
+
+These are recorded development versions. Verify compatibility before
+changing the Python, PyTorch or CUDA versions.
+
+Use Windows PowerShell for the following instructions.
+
+## 2. Install prerequisites
+
+Skip tools that are already installed and compatible.
+
+```powershell
+winget install --id Git.Git --exact --source winget
+winget install --id Python.Python.3.11 --exact --version 3.11.9 --source winget
+winget install --id OpenJS.NodeJS.LTS --exact --source winget
+winget install --id Gyan.FFmpeg --exact --source winget
+```
+
+WinGet may install newer releases for packages without explicit versions.
+
+Reopen PowerShell and verify:
+
+```powershell
+git --version
+py -3.11 --version
+node --version
+npm.cmd --version
+ffmpeg -version
+ffprobe -version
+nvidia-smi
+```
+
+## 3. Configure WSL 2 and Docker Desktop
+
+Run in Administrator PowerShell if WSL is missing:
+
+```powershell
+wsl --install --no-distribution
+```
+
+Restart Windows.
+
+```powershell
+wsl --update
+wsl --set-default-version 2
+wsl --version
+wsl --status
+```
+
+Install Docker Desktop:
+
+```powershell
+winget install --id Docker.DockerDesktop --exact --source winget
+```
+
+Launch Docker Desktop and enable the WSL 2 engine.
+
+Verify:
+
+```powershell
+docker --version
+docker compose version
+docker info --format '{{.ServerVersion}} {{.OSType}}'
+docker run --rm hello-world
+```
+
+The Docker server should report Linux container support.
+
+The Python GPU runtime runs directly on Windows.
+
+## 4. Clone the repository
+
+```powershell
+git clone https://github.com/HarshitJoshi08/VidIntel-AI.git
+Set-Location VidIntel-AI
+```
+
+Run all remaining commands from the repository root.
+
+## 5. Configure environment variables
+
+Create a private `.env` file from the template.
+
+Run the following command only when `.env` does not already exist:
+
+```powershell
+py -3.11 -c "from pathlib import Path; import secrets; template = Path('.env.example').read_text(encoding='utf-8-sig'); config = template.replace('POSTGRES_PASSWORD=', 'POSTGRES_PASSWORD=' + secrets.token_hex(32)); f = Path('.env').open('x', encoding='utf-8'); f.write(config); f.close()"
+```
+
+Verify that Git ignores the file:
+
+```powershell
+git check-ignore -v .env
+```
+
+Never commit or share `.env`.
+
+## 6. Start PostgreSQL and Qdrant
+
+```powershell
+docker compose config --quiet
+docker compose pull
+docker compose up -d --wait
+docker compose ps
+```
+
+Verify PostgreSQL:
+
+```powershell
+docker compose exec -T postgres psql -U vidintel -d vidintel -c "SELECT 1;"
+```
+
+Verify Qdrant:
+
+```powershell
+(Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:6333/readyz").StatusCode
+```
+
+Expected SQL result: 1.
+
+Expected Qdrant response: HTTP 200.
+
+Database ports:
+
+| Service | Port |
+|---|---:|
+| PostgreSQL | 5432 |
+| Qdrant | 6333 |
+
+To stop services:
+
+```powershell
+docker compose stop
+```
+
+Avoid `docker compose down -v` unless permanent deletion of database
+volumes is intended.
+
+Changing POSTGRES_PASSWORD after PostgreSQL initialization does not
+automatically update the stored database password.
+
+## 7. Create the Python environment
+
+```powershell
+py -3.11 -m venv backend\.venv
+```
+
+Use the virtual environment interpreter directly:
+
+```powershell
+$python = ".\backend\.venv\Scripts\python.exe"
+& $python --version
+```
+
+Reassign `$python` when opening a new terminal.
+
+Optional activation:
+
+```powershell
+.\backend\.venv\Scripts\Activate.ps1
+```
+
+## 8. Install backend dependencies
+
+```powershell
+& $python -m pip install --only-binary=:all: -r backend/windows-base.lock
+& $python -m pip check
+```
+
+Verify imports:
+
+```powershell
+& $python -c "import fastapi, uvicorn, cv2, numpy, pydantic; print('Backend imports successful')"
+```
+
+## 9. Install CUDA-enabled PyTorch
+
+The supplied GPU dependencies target Windows x64 and CPython 3.11.
+
+The NVIDIA driver must support the CUDA runtime used by PyTorch.
+The CUDA capability reported by nvidia-smi may differ from the
+runtime version bundled with PyTorch.
+
+A separate CUDA Toolkit installation was unnecessary for the
+validated configuration.
+
+```powershell
+& $python -m pip install --only-binary=:all: -r backend/requirements-gpu.txt -c backend/windows-gpu.lock
+& $python -m pip check
+```
+
+Verify GPU computation:
+
+```powershell
+& $python scripts/check_gpu.py
+```
+
+Confirm successful CUDA allocation and exit code 0 before continuing.
+
+## 10. Install OpenAI CLIP
+
+```powershell
+& $python -m pip install --use-pep517 -r backend/requirements-clip.txt
+& $python -m pip check
+```
+
+Configure the model cache. Adjust the drive if necessary.
+
+```powershell
+$env:CLIP_CACHE_DIR = "D:\DevCache\clip"
+New-Item -ItemType Directory -Path $env:CLIP_CACHE_DIR -Force
+```
+
+Run the real-model smoke test:
+
+```powershell
+& $python scripts/smoke_test_clip.py
+```
+
+The first execution downloads approximately 338 MiB of model weights.
+
+Expected behavior:
+
+- CUDA is available.
+- Image embedding shape is (1, 512).
+- Text embedding shape is (2, 512).
+- The red description outranks the blue description.
+- The script exits successfully.
+
+Set CLIP_CACHE_DIR again in new terminal sessions to reuse the
+same model cache.
+
+## 11. Install frontend dependencies
+
+```powershell
+npm.cmd --prefix frontend ci
+```
+
+Verify the production build:
+
+```powershell
+npm.cmd --prefix frontend run build
+```
+
+Start the frontend:
+
+```powershell
+npm.cmd --prefix frontend run dev
+```
+
+Open the local address displayed by Vite.
+
+The current readiness page displays:
+
+VidIntel AI frontend ready
+
+Press Ctrl+C to stop the development server.
+
+## 12. Troubleshooting
+
+### Docker Engine unavailable
+
+Start Docker Desktop and wait for the engine to become ready.
+
+### Python interpreter mismatch
+
+Run the virtual environment interpreter directly.
+
+```powershell
+.\backend\.venv\Scripts\python.exe --version
+```
+
+### CUDA unavailable
+
+Check the NVIDIA driver and installed PyTorch build.
+
+```powershell
+nvidia-smi
+& $python -c "import torch; print(torch.__version__); print(torch.version.cuda); print(torch.cuda.is_available())"
+```
+
+### CLIP model downloads repeatedly
+
+Check the CLIP_CACHE_DIR environment variable and available disk space.
+
+### Database port conflict
+
+```powershell
+Get-NetTCPConnection -LocalPort 5432,6333 -State Listen -ErrorAction SilentlyContinue
+```
+
+Identify the existing listener before changing configuration.
+
+## 13. Official references
+
+- [Python](https://www.python.org/)
+- [Node.js](https://nodejs.org/)
+- [Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/)
+- [Microsoft WSL](https://learn.microsoft.com/en-us/windows/wsl/)
+- [PyTorch](https://pytorch.org/)
+- [OpenAI CLIP](https://github.com/openai/CLIP)
+- [Qdrant](https://qdrant.tech/documentation/)
+- [PostgreSQL](https://www.postgresql.org/docs/)
+- [FFmpeg](https://ffmpeg.org/download.html)
