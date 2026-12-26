@@ -18,6 +18,7 @@ The following components are available:
 - GPU-enabled PyTorch
 - OpenAI CLIP ViT-B/32 inference
 - PostgreSQL and Qdrant infrastructure
+- SQLAlchemy sessions and a PostgreSQL smoke test (`python -m scripts.check_postgres`)
 - GPU and CLIP verification scripts
 
 Video upload, frame indexing, semantic search and timestamp-based

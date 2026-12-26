@@ -394,3 +394,27 @@ $r.Headers['X-Request-ID']
 Expect HTTP 200 and `{"status":"ok"}`. At INFO level the request ID should
 match the log entry for `/api/v1/health`. This confirms the API can respond.
 PostgreSQL, Qdrant and GPU availability are outside this check.
+
+## PostgreSQL host connection
+
+Start Docker Desktop and run from the repository root with the backend
+virtual environment active and the existing root `.env` configured.
+
+```powershell
+docker compose up -d --wait postgres
+python -m pip install --only-binary=:all: -r .\backend\windows-base.lock
+python -m pip check
+python -m scripts.check_postgres
+$LASTEXITCODE
+```
+
+Expect `PASS: PostgreSQL SELECT 1 returned 1` and exit code 0. This checks
+host TCP authentication without creating tables. On failure, verify the
+published port and the credentials used when the volume was initialized.
+Keep the existing volume and keep the password private.
+
+Each API process creates a lazy synchronous SQLAlchemy pool with two
+persistent slots and one overflow slot. Pool checkout and connection
+attempts each have a five-second timeout. Shutdown disposes the pool.
+Use `Depends(get_session)` in synchronous handlers and explicitly commit
+successful writes. Session cleanup rolls back outstanding transactions.
