@@ -493,3 +493,24 @@ Each request runs SELECT 1 and lists Qdrant collections in sequence.
 Timeouts can add up. An empty collection list is valid. This check covers
 connectivity only. It skips schema, vector contents, CLIP and GPU checks.
 Use GET /api/v1/health for independent API liveness.
+
+## Service integration tests
+
+Use the repository root, activated backend environment and development
+settings. Start Docker Desktop and confirm the database is at the repository
+migration head. The tests never apply migrations or create collections.
+
+```powershell
+docker compose up -d --wait
+python -m alembic current
+python -m alembic heads
+python -m unittest discover -s tests -p "integration_*.py" -v
+```
+
+The suite reads PostgreSQL and Qdrant, checks migration state, runs FastAPI
+in process, matches response IDs to JSON logs and verifies cleanup. An empty
+collection list is valid. No Uvicorn process, GPU or model download is needed.
+If a service fails, run its check script from the connectivity sections above.
+If revisions differ, review migration history before making database changes.
+
+Use `python -m unittest discover -s tests -v` for unit tests without Docker.

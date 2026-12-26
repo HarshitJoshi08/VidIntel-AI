@@ -61,7 +61,7 @@ VidIntel-AI/
 │   ├── package-lock.json
 │   ├── tsconfig.json
 │   └── vite.config.ts
-├── tests/ (API metadata and Git safety checks)
+├── tests/ (unit and opt-in integration tests)
 ├── pyproject.toml
 ├── scripts/
 │   ├── check_gpu.py
@@ -160,3 +160,6 @@ docker compose config --quiet
 ```
 
 Open http://127.0.0.1:8000/docs to try the liveness check. Stop with Ctrl+C.
+
+Run the [read-only integration tests](docs/setup.md#service-integration-tests)
+separately with PostgreSQL and Qdrant running. Default unit discovery skips them.
