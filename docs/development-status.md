@@ -1,5 +1,53 @@
 # VidIntel AI development status
 
+## Phase 8 · CLIP image and text embeddings verified on Windows CUDA
+
+The [service and smoke test](setup.md#embedding-service) add opt-in image and
+text inference with OpenAI ViT-B/32. The factory shares one model per process.
+The output is a normalized 512-dimensional float32 vector per input. Upload,
+extraction, database status and Qdrant remain unchanged. No dependencies or
+migrations were added. Automatic video embedding and indexing remain future work.
+
+Cloud checks used Python 3.12, PyTorch 2.11.0+cpu, Torchvision 0.26.0+cpu
+and the pinned OpenAI CLIP source. All 71 tests passed (64 default, 1 upload,
+3 persistence and 3 service). The ten new tests use mocked inference, including
+simulated CUDA memory errors. Ruff lint and formatting passed for 36 files.
+A separate randomly initialized ViT-B/32 forward pass checked CPU shapes and
+normalization only. The official weights endpoint returned HTTP 403 in the
+cloud.
+
+### Windows verification
+
+The developer ran the pretrained service on an RTX 3050 Laptop GPU with
+Python 3.11.9, PyTorch 2.11.0+cu128 and CUDA 12.8. With batch size 4, the
+smoke test encoded five images and two prompts on cuda:0. All seven vectors
+had unit length within float32 tolerance. Red ranked above blue (0.2910 vs
+0.2288). Peak PyTorch allocation was 360.8 MiB for that run, including loading.
+
+The Windows regression suites recorded 70 passes and one skip. All ten new
+embedding tests passed. Ruff lint and formatting passed for 36 files. Alembic
+reported 0002_videos at head with no pending operations.
+
+A separate in-memory check used the three Phase 7 thumbnails from the synthetic
+test video and four prompts. The image and text matrices had shapes (3, 512)
+and (4, 512). All values were finite and each vector had unit length within
+tolerance. The prompt “a colorful television test pattern” ranked first for
+every thumbnail.
+
+| Timestamp | Test pattern | Bicycle | Dog | City street |
+|---|---:|---:|---:|---:|
+| 0 s | 0.3136 | 0.2063 | 0.1812 | 0.1753 |
+| 2 s | 0.3155 | 0.2130 | 0.1783 | 0.1736 |
+| 4 s | 0.3224 | 0.2040 | 0.1791 | 0.1621 |
+
+These cosine scores compare four prompts on one synthetic clip. They do not
+establish action recognition or real-world retrieval quality. This check did
+not persist vectors or query Qdrant.
+
+Changed files relative to d6bd57e are `backend/app/embeddings.py`,
+`scripts/check_embeddings.py`, `tests/test_embeddings.py`, `README.md`,
+`docs/setup.md` and `docs/development-status.md`.
+
 ## Phase 7 · Frame extraction verified on Windows
 
 The [manual extraction command](setup.md#frame-extraction) writes per-video

@@ -687,3 +687,77 @@ frame_000000.jpg onward and manifest.json. An existing destination yields
 output_exists. Inspect it before deciding whether to archive it outside the
 destination. A hard interruption can leave a hidden staging directory. No
 automatic retry, stale-directory removal or database transition is performed.
+
+## Embedding service
+
+Use the existing PyTorch, Torchvision and pinned OpenAI CLIP installation.
+The service reads the existing Settings object. The CLI needs the normal valid
+root configuration but opens no database connection. No Docker services,
+media files or running API are needed for the focused checks.
+
+From Windows PowerShell at the repository root, inspect the current environment
+and run the mock tests. Check for skips if a package is missing.
+
+```powershell
+$py = ".\backend\.venv\Scripts\python.exe"
+$env:CLIP_CACHE_DIR = "D:\DevCache\clip"
+& $py -m pip check
+& $py -c "import torch, torchvision, clip; print(torch.__version__, torchvision.__version__, torch.version.cuda, torch.cuda.is_available())"
+& $py -m unittest discover -s tests -p "test_embeddings.py" -v
+```
+
+For the verified laptop, confirm that the existing cache is present first.
+Use the strict device check to catch an unexpected CPU fallback.
+
+```powershell
+if (!(Test-Path -LiteralPath (Join-Path $env:CLIP_CACHE_DIR "ViT-B-32.pt") -PathType Leaf)) {
+    throw "Check the existing CLIP cache location first."
+}
+& $py -m scripts.check_embeddings --expect-device cuda:0
+if ($LASTEXITCODE -ne 0) { throw "CLIP service verification failed." }
+```
+
+A successful run prints the selected device, image and text shapes, unit norms,
+synthetic cosine scores and PASS. With batch size 4 it encodes five red images
+in two batches and two text prompts. Each red score should exceed its blue
+counterpart. CUDA peak allocation includes loading. This checks the wiring.
+CLIP image-text similarity ranks visual resemblance and cannot guarantee
+action recognition, temporal order or real-world search accuracy.
+
+For an intentional CPU check set CLIP_DEVICE to cpu in a separate PowerShell
+session and use --expect-device cpu. With the default cuda:0 preference the
+service selects CPU when CUDA is unavailable. CUDA out-of-memory errors abort
+the call without returning partial results. After unwinding the failed batch,
+the service releases unused allocator cache. Live weights still occupy memory.
+Free other GPU allocations or lower CLIP_BATCH_SIZE to 1 and restart. Use CPU
+explicitly if the model itself does not fit.
+
+### Python usage
+
+```python
+from PIL import Image
+from backend.app.config import load_settings
+from backend.app.embeddings import get_clip_service
+
+service = get_clip_service(load_settings())
+with Image.new("RGB", (320, 180), "red") as image:
+    images = service.embed_images([image])
+texts = service.embed_texts(["the color red", "the color blue"])
+scores = images @ texts.T
+```
+
+Pass nonempty lists or tuples. Convert OpenCV BGR arrays to RGB before
+constructing Pillow images. Keep input images open until the call returns.
+Callers should stream large jobs in small groups since input lists and the
+returned matrix use host memory. The service uses the official preprocessing
+and tokenizer, rejects blank prompts, limits raw strings to 4096 characters
+and enforces 77 tokens including markers without truncation. Both methods
+return ordered, finite, unit-normalized NumPy float32 arrays of shape (N, 512).
+Invalid input raises ValueError. Model and output failures raise EmbeddingError.
+
+One process shares one model and serializes inference. Restart after changing
+CLIP settings. Use a single GPU process. CLIP_BATCH_SIZE accepts 1 through 8.
+The official loader checks cached weights at CLIP_CACHE_DIR or ~/.cache/clip.
+Missing weights can trigger a first download. A failed checksum stops loading
+so the operator can check the file. Structured load logs omit paths, prompts,
+image contents and embeddings. FastAPI startup and upload never invoke CLIP.
