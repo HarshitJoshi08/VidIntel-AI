@@ -1,0 +1,80 @@
+"""Exercise the API with real middleware and no external services."""
+
+import os
+import secrets
+import unittest
+from unittest.mock import patch
+
+import httpx
+from fastapi.exceptions import RequestValidationError
+from starlette.exceptions import HTTPException
+
+from backend.app.config import Settings
+from backend.app.main import app
+
+
+class FoundationTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self) -> None:
+        self.secret = secrets.token_hex(16)
+        self.origin = "http://127.0.0.1:5517"
+        self.enterContext(
+            patch.dict(
+                os.environ,
+                {"POSTGRES_PASSWORD": self.secret, "FRONTEND_ORIGIN": self.origin},
+                clear=True,
+            )
+        )
+        self.enterContext(patch.dict(Settings.model_config, env_file=None))
+        self.engine = self.enterContext(patch("backend.app.main.build_engine")).return_value
+        self.qdrant = self.enterContext(patch("backend.app.main.build_qdrant_client")).return_value
+        await self.enterAsyncContext(app.router.lifespan_context(app))
+        self.api = await self.enterAsyncContext(
+            httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
+        )
+
+    async def test_health(self) -> None:
+        response = await self.api.get("/api/health", headers={"Origin": self.origin})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"status": "ok"})
+        self.assertEqual(response.headers["access-control-allow-origin"], self.origin)
+        self.assertIn("X-Request-ID", response.headers["access-control-expose-headers"])
+        self.assertTrue(response.headers["x-request-id"])
+        self.engine.connect.assert_not_called()
+        self.qdrant.get_collections.assert_not_called()
+
+    async def test_preflight(self) -> None:
+        for origin, expected in [(self.origin, 200), ("https://example.org", 400)]:
+            response = await self.api.options(
+                "/api/health", headers={"Origin": origin, "Access-Control-Request-Method": "GET"}
+            )
+            self.assertEqual(response.status_code, expected)
+            self.assertEqual("access-control-allow-origin" in response.headers, expected == 200)
+
+    async def test_safe_errors(self) -> None:
+        for error, status in [
+            (HTTPException(400, self.secret), 400),
+            (RequestValidationError([{"input": self.secret}]), 422),
+            (RuntimeError(self.secret), 500),
+        ]:
+            with (
+                patch("backend.app.api.probe_services", side_effect=error),
+                self.assertLogs(app.state.logger, level="INFO") as logs,
+            ):
+                response = await self.api.get("/api/v1/ready", headers={"Origin": self.origin})
+            self.assertEqual(response.status_code, status)
+            self.assertNotIn(self.secret, response.text)
+            self.assertNotIn(self.secret, str(logs.output))
+            self.assertEqual(response.headers["access-control-allow-origin"], self.origin)
+            self.assertTrue(response.headers["x-request-id"])
+
+    def test_invalid_origins(self) -> None:
+        for origin in (
+            "*",
+            "ftp://example.org",
+            "http://user:pass@host",
+            "http://host/path",
+            "http://host?key=value",
+            "http://host#fragment",
+        ):
+            with self.subTest(origin=origin), self.assertRaises(ValueError):
+                Settings(frontend_origin=origin)

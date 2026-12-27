@@ -18,6 +18,7 @@ class Settings(BaseSettings):
         str_strip_whitespace=True,
     )
 
+    frontend_origin: str = "http://localhost:5173"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
     postgres_user: str = Field(default="vidintel", min_length=1)
@@ -34,6 +35,24 @@ class Settings(BaseSettings):
     clip_device: Literal["cuda:0", "cpu"] = "cuda:0"
     clip_batch_size: int = Field(default=4, ge=1, le=8)
     clip_cache_dir: Path | None = None
+
+    @field_validator("frontend_origin")
+    @classmethod
+    def validate_origin(cls, value: str) -> str:
+        """Require a single canonical browser origin, without credentials or a path."""
+        url = HttpUrl(value)
+        origin = str(url).removesuffix("/")
+        if (
+            value not in (origin, origin + "/")
+            or url.username is not None
+            or url.password is not None
+            or url.path != "/"
+            or url.query is not None
+            or url.fragment is not None
+            or "*" in value
+        ):
+            raise ValueError("Use an HTTP(S) origin such as http://localhost:5173")
+        return origin
 
     @field_validator("postgres_password")
     @classmethod

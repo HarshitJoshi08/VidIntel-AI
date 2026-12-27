@@ -2,13 +2,16 @@
 
 from collections.abc import AsyncIterator
 from contextlib import ExitStack, asynccontextmanager
+from http import HTTPStatus
 
-from fastapi import FastAPI, Request, Response
-from pydantic import BaseModel
-from qdrant_client.http.exceptions import ApiException
-from sqlalchemy import text
-from sqlalchemy.exc import SQLAlchemyError
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from starlette.exceptions import HTTPException
+from starlette.responses import JSONResponse
+from starlette.types import ASGIApp, Receive, Scope, Send
 
+from .api import router
 from .config import load_settings
 from .database import build_engine
 from .observability import RequestLogging, create_logger, emit
@@ -17,6 +20,7 @@ from .qdrant import build_qdrant_client
 
 @asynccontextmanager
 async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+    """Validate configuration before allocating process-owned resources."""
     application.state.settings = load_settings()
     logger = create_logger(application.state.settings.log_level)
     application.state.logger = logger
@@ -30,42 +34,45 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         yield
 
 
+class FrontendCORS:
+    """Use the validated origin from the current lifespan, without import-time settings."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or not any(k == b"origin" for k, _ in scope["headers"]):
+            await self.app(scope, receive, send)
+            return
+        origin = scope["app"].state.settings.frontend_origin
+        cors = CORSMiddleware(
+            self.app, allow_origins=[origin], allow_methods=["GET"], expose_headers=["X-Request-ID"]
+        )
+        await cors(scope, receive, send)
+
+
 app = FastAPI(title="VidIntel AI", lifespan=lifespan)
+app.include_router(router)
 app.add_middleware(RequestLogging)
+app.add_middleware(FrontendCORS)
 
 
-@app.get("/api/v1/health")
-async def health() -> dict[str, str]:
-    """Check API liveness without probing databases or the GPU."""
-    return {"status": "ok"}
-
-
-class Readiness(BaseModel):
-    ready: bool
-    postgres: bool
-    qdrant: bool
-
-
-@app.get(
-    "/api/v1/ready", responses={503: {"model": Readiness, "description": "Dependency unavailable"}}
-)
-def readiness(request: Request, response: Response) -> Readiness:
-    """Check PostgreSQL and Qdrant connectivity without running model inference."""
-    state = request.app.state
+@app.exception_handler(HTTPException)
+async def http_error(request: Request, exc: HTTPException) -> JSONResponse:
+    """Preserve the HTTP status without reflecting arbitrary exception details."""
     try:
-        with state.engine.connect() as connection:
-            postgres = connection.scalar(text("SELECT 1")) == 1
-    except (SQLAlchemyError, OSError):
-        postgres = False
+        detail = HTTPStatus(exc.status_code).phrase
+    except ValueError:
+        detail = "Request failed"
+    headers = {
+        k: v
+        for k, v in (exc.headers or {}).items()
+        if k.lower() in {"allow", "retry-after", "www-authenticate"}
+    }
+    return JSONResponse({"detail": detail}, status_code=exc.status_code, headers=headers)
 
-    try:
-        state.qdrant.get_collections()
-        qdrant = True
-    except (ApiException, ValueError, OSError):
-        qdrant = False
 
-    ready = postgres and qdrant
-    response.headers["Cache-Control"] = "no-store"
-    if not ready:
-        response.status_code = 503
-    return Readiness(ready=ready, postgres=postgres, qdrant=qdrant)
+@app.exception_handler(RequestValidationError)
+async def invalid_request(request: Request, exc: RequestValidationError) -> JSONResponse:
+    """Keep user input and validator internals out of validation responses."""
+    return JSONResponse({"detail": "Invalid request"}, status_code=422)
