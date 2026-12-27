@@ -610,3 +610,80 @@ docker compose exec -T postgres psql -U vidintel -d vidintel -c "SELECT id,statu
 - Copy, probe and database failures trigger file cleanup. A crash, blocked
   deletion or lost commit acknowledgement can still leave inconsistent state.
   Check the listing before resubmitting. Repeated uploads create separate IDs.
+
+## Frame extraction
+
+From the repository root with your existing environment, PostgreSQL at 0002_videos
+and FFmpeg plus FFprobe on PATH, run the isolated tests first. Generated clips
+live in temporary directories. The link test can skip on Windows without symlink
+permission. Check for skipped media tests if tools are missing.
+
+```powershell
+$py = ".\backend\.venv\Scripts\python.exe"
+Get-Command ffmpeg,ffprobe
+& $py -m unittest discover -s tests -p "test_extraction.py" -v
+```
+
+Use the preserved five-second fixture only if its row and original still exist.
+For a different registered video substitute its UUID. The command reads the
+stored sampling interval and closes its session before decoding.
+
+```powershell
+$id = "2fe08329-a61d-4d7e-98b7-d7ca20c911a0"
+& $py -m scripts.extract_frames $id
+if ($LASTEXITCODE -ne 0) { throw "Check the extraction error before proceeding." }
+$root = & $py -c "from backend.app.config import load_settings; print(load_settings().storage_dir)"
+$out = Join-Path $root "thumbnails\$id"
+$m = Get-Content -Raw (Join-Path $out "manifest.json") | ConvertFrom-Json
+$m.frames | Format-Table source_index,timestamp_seconds,filename
+Get-ChildItem $out
+```
+
+For this MP4 expect 120 decoded frames, 640 × 360, 24 FPS and three 320 × 180
+JPEGs at 0, 2 and 4 seconds (zero-based source indices 0, 48 and 96).
+Verify against the original presentation timestamps with this short-clip check.
+Use the correct extension for other videos. Avoid collecting a long video's
+entire timestamp list in PowerShell.
+
+```powershell
+$src = Join-Path $root "videos\$id\original.mp4"
+$probe = ffprobe -v error -select_streams V:0 -show_entries frame=best_effort_timestamp_time -of json $src | Out-String | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0 -or $probe.frames.Count -ne $m.frame_count) { throw "Frame count mismatch" }
+$first = [double]$probe.frames[0].best_effort_timestamp_time
+foreach ($f in $m.frames) {
+    $actual = [double]$probe.frames[$f.source_index].best_effort_timestamp_time - $first
+    if ([Math]::Abs($actual - $f.timestamp_seconds) -gt 0.000002) { throw "Timestamp mismatch" }
+    if (!(Test-Path (Join-Path $out $f.filename))) { throw "Missing thumbnail" }
+    Write-Output "$($f.filename) verified at $actual seconds"
+}
+```
+
+For a visual comparison, export source frame 48 to a new temporary PNG and
+open it beside frame_000001.jpg. Expect the same scene at different sizes.
+
+```powershell
+$reference = Join-Path $env:TEMP ("vidintel-" + [guid]::NewGuid() + ".png")
+ffmpeg -v error -i $src -map 0:V:0 -vf "select=eq(n\,48)" -frames:v 1 $reference
+Invoke-Item $reference
+Invoke-Item (Join-Path $out "frame_000001.jpg")
+```
+
+FFprobe reads container duration and coded dimensions. FPS can be null.
+FFmpeg uses the first ordinary video stream and applies display rotation.
+Sampling uses microsecond presentation times relative to the first decoded
+video frame. Each nonempty interval contributes its first frame. Gaps produce
+no duplicate images. The manifest contains actual times, including fractional
+seconds. Audio offsets and player-specific timelines may differ.
+
+The decoder is limited to 900 seconds, 33,177,600 pixels per frame and 10,000
+previews. Intervals round to microseconds. Preview images fit within 320 × 320.
+Only metadata accumulates across samples. OpenCV checks each JPEG before
+publication. FFmpeg showinfo output supplies frame timing, so rerun fixture
+tests after tool upgrades. Explicit decode failures, invalid timing and reported
+frame-count discrepancies abort publication. Silent damage can escape detection.
+
+Use private storage. Output goes to STORAGE_DIR/thumbnails/<uuid>/, with
+frame_000000.jpg onward and manifest.json. An existing destination yields
+output_exists. Inspect it before deciding whether to archive it outside the
+destination. A hard interruption can leave a hidden staging directory. No
+automatic retry, stale-directory removal or database transition is performed.

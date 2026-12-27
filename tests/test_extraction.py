@@ -1,0 +1,213 @@
+"""Generated, temporary media. No database or GPU required."""
+
+import json
+import shutil
+import subprocess
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+from uuid import uuid4
+
+import cv2
+
+from backend.app.config import Settings
+from backend.app.extraction import ExtractionError, _probe, extract_frames
+
+MEDIA = bool(shutil.which("ffmpeg") and shutil.which("ffprobe"))
+
+
+class StoredVideoCase(unittest.TestCase):
+    def setUp(self):
+        root = Path(self.enterContext(TemporaryDirectory())).resolve()
+        self.settings = Settings(_env_file=None, postgres_password="unused", storage_dir=root)
+        self.id = uuid4()
+        self.relative = f"videos/{self.id}/original.mp4"
+        self.path = root / self.relative
+        self.path.parent.mkdir(parents=True)
+        self.output = self.settings.thumbnails_dir / str(self.id)
+
+    def extract(self, interval=2):
+        return extract_frames(self.settings, self.id, self.relative, interval)
+
+
+class ExtractionTests(StoredVideoCase):
+    def test_invalid_inputs(self):
+        for interval in (0, -1, float("nan"), float("inf")):
+            with self.assertRaisesRegex(ExtractionError, "invalid_interval"):
+                self.extract(interval)
+        with self.assertRaisesRegex(ExtractionError, "missing_original"):
+            self.extract()
+        with self.assertRaisesRegex(ExtractionError, "unsafe_path"):
+            extract_frames(self.settings, self.id, "../original.mp4", 2)
+
+    def test_link_escape(self):
+        outside = self.settings.storage_dir / "other.mp4"
+        outside.touch()
+        try:
+            self.path.symlink_to(outside)
+        except OSError:
+            self.skipTest("Creating symlinks requires OS permission")
+        with self.assertRaisesRegex(ExtractionError, "unsafe_path"):
+            self.extract()
+
+    def test_unknown_fps_and_missing_metadata(self):
+        stream = dict(width=20, height=10, duration="1")
+        with patch("backend.app.extraction.subprocess.run") as run:
+            for rate in ("0/0", "0/1", "N/A", None):
+                stream["avg_frame_rate"] = rate
+                run.return_value.stdout = json.dumps({"streams": [stream]})
+                self.assertEqual(_probe(self.path), (1, None, 20, 10, None))
+            run.return_value.stdout = '{"streams":[]}'
+            with self.assertRaisesRegex(ExtractionError, "unreadable_metadata"):
+                _probe(self.path)
+
+    def test_empty_decode(self):
+        self.path.touch()
+        with (
+            patch("backend.app.extraction._probe", return_value=(5, None, 640, 360, None)),
+            patch("backend.app.extraction.subprocess.Popen") as popen,
+            self.assertRaisesRegex(ExtractionError, "no_readable_frames"),
+        ):
+            proc = popen.return_value.__enter__.return_value
+            proc.stderr = []
+            proc.wait.return_value = 0
+            self.extract()
+        proc.wait.assert_called_once()
+        self.assertFalse(self.output.exists())
+
+    def test_decode_failure_cleans_partial_files(self):
+        self.path.write_bytes(b"original")
+
+        def fail(path, stage, step):
+            (stage / "frame_000000.jpg").touch()
+            raise ExtractionError("decode_failed")
+
+        with (
+            patch("backend.app.extraction._probe", return_value=(5, 24, 640, 360, 120)),
+            patch("backend.app.extraction._decode", side_effect=fail),
+            self.assertRaisesRegex(ExtractionError, "decode_failed"),
+        ):
+            self.extract()
+        self.assertFalse(list(self.output.parent.iterdir()))
+        self.assertEqual(self.path.read_bytes(), b"original")
+
+
+@unittest.skipUnless(MEDIA, "Requires FFmpeg and FFprobe")
+class MediaTests(StoredVideoCase):
+    def generate(self, *options, webm=False):
+        if webm:
+            self.relative = self.relative.replace(".mp4", ".webm")
+            self.path = self.path.with_suffix(".webm")
+        subprocess.run(
+            [
+                "ffmpeg",
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc2=size=640x360:rate=24:duration=5",
+                *options,
+                "-c:v",
+                "libvpx" if webm else "mpeg4",
+                str(self.path),
+            ],
+            check=True,
+            timeout=30,
+        )
+
+    def test_checkpoint(self):
+        self.generate()
+        result = self.extract()
+        self.assertEqual(
+            (result.duration_seconds, result.fps, result.frame_count, result.width, result.height),
+            (5, 24, 120, 640, 360),
+        )
+        self.assertEqual(
+            [(f.source_index, f.timestamp_seconds) for f in result.frames],
+            [(0, 0), (48, 2), (96, 4)],
+        )
+        manifest = json.loads((self.output / "manifest.json").read_text())
+        cap = cv2.VideoCapture(str(self.path))
+        try:
+            for i, frame in enumerate(manifest["frames"]):
+                self.assertEqual(frame["filename"], f"frame_{i:06d}.jpg")
+                thumb = cv2.imread(str(self.output / frame["filename"]))
+                self.assertEqual(thumb.shape[:2], (180, 320))
+                cap.set(cv2.CAP_PROP_POS_FRAMES, frame["source_index"])
+                ok, image = cap.read()
+                self.assertTrue(ok)
+                self.assertLess(cv2.absdiff(thumb, cv2.resize(image, (320, 180))).mean(), 10)
+        finally:
+            cap.release()
+        with self.assertRaisesRegex(ExtractionError, "output_exists"):
+            self.extract()
+        self.assertEqual(json.loads((self.output / "manifest.json").read_text()), manifest)
+
+    def test_variable_rate(self):
+        self.generate("-vf", "select='eq(n,0)+eq(n,15)+eq(n,27)+eq(n,43)'", "-fps_mode", "vfr")
+        result = self.extract(0.5)
+        times = json.loads(
+            subprocess.check_output(
+                [
+                    "ffprobe",
+                    "-v",
+                    "error",
+                    "-select_streams",
+                    "V:0",
+                    "-show_entries",
+                    "frame=best_effort_timestamp_time",
+                    "-of",
+                    "json",
+                    str(self.path),
+                ],
+                timeout=20,
+            )
+        )
+        actual = [float(f["best_effort_timestamp_time"]) for f in times["frames"]]
+        self.assertEqual(actual, [0, 0.625, 1.125, 1.791667])
+        self.assertEqual([f.timestamp_seconds for f in result.frames], actual)
+
+    def test_short_webm(self):
+        self.generate("-t", "0.25", webm=True)
+        result = self.extract()
+        self.assertEqual(result.frame_count, 6)
+        self.assertEqual([f.timestamp_seconds for f in result.frames], [0])
+
+    def test_rotation(self):
+        self.generate("-t", "0.5")
+        source = self.path.rename(self.path.with_name("source.mp4"))
+        subprocess.run(
+            [
+                "ffmpeg",
+                "-v",
+                "error",
+                "-display_rotation",
+                "90",
+                "-i",
+                str(source),
+                "-c",
+                "copy",
+                str(self.path),
+            ],
+            check=True,
+            timeout=20,
+        )
+        frame = self.extract().frames[0]
+        self.assertEqual(cv2.imread(str(self.output / frame.filename)).shape[:2], (320, 180))
+
+    def test_corrupt(self):
+        self.path.write_bytes(b"not a movie")
+        with self.assertRaisesRegex(ExtractionError, "unreadable_metadata"):
+            self.extract()
+        self.assertFalse(self.output.exists())
+
+    def test_limit_cleanup(self):
+        self.generate()
+        with (
+            patch("backend.app.extraction.MAX_SAMPLES", 1),
+            self.assertRaisesRegex(ExtractionError, "sample_limit"),
+        ):
+            self.extract()
+        self.assertFalse(list(self.output.parent.iterdir()))

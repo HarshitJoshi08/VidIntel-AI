@@ -1,12 +1,49 @@
 # VidIntel AI development status
 
+## Phase 7 · Frame extraction verified on Windows
+
+The [manual extraction command](setup.md#frame-extraction) writes per-video
+JPEGs and a timestamp manifest. Upload behavior and database status stay
+unchanged. There is no CLIP inference, indexing or automatic processing.
+No dependency or migration changes are required.
+
+Cloud verification with Python 3.12, FFmpeg 7.1.5, PostgreSQL 17.12 and Qdrant
+1.15.5 passed 54 default tests including 11 extraction tests, plus the 1 upload,
+3 persistence and 3 service tests. Ruff lint and format checks passed. An in-process
+API upload and CLI check produced three previews at 0, 2 and 4 seconds from 120
+frames and preserved the API record. Variable-rate timing matched FFprobe.
+
+Windows verification with Python 3.11.9 and OpenCV 4.13.0 recorded 60 passes,
+one skip and no failures. The default suite passed 53 tests and skipped the
+symlink escape test because Windows denied link creation. That test passed
+in the cloud. All seven opt-in tests passed. Ruff lint and formatting passed
+for 33 files. Alembic reported 0002_videos at head with no pending changes.
+
+The stored five-second 640 × 360 MP4 decoded to 120 frames at 24 FPS.
+OpenCV read three 320 × 180 JPEGs. FFprobe independently confirmed the
+manifest times with zero measured difference for this fixture.
+
+| Preview | Source index | Seconds |
+|---|---:|---:|
+| frame_000000.jpg | 0 | 0 |
+| frame_000001.jpg | 48 | 2 |
+| frame_000002.jpg | 96 | 4 |
+
+The original SHA-256 stayed unchanged. PostgreSQL retained queued status,
+zero processed frames, a two-second interval and no error code. Git ignored
+the original, previews, manifest and private environment file.
+
+The service lives in `backend/app/extraction.py`, the command in
+`scripts/extract_frames.py` and the tests in `tests/test_extraction.py`.
+See [setup](setup.md#frame-extraction) for limits and verification commands.
+
+## Phase 6 verified behavior
+
 **27 December 2026 · Phase 6 accepted** · [Implementation commit](https://github.com/HarshitJoshi08/VidIntel-AI/commit/4248a28cb89bfec51a41d59db25cf499630838c1)
 
 The Windows checkout and origin/main matched at `4248a28` after the push.
 The working tree was clean. Git did not track .env or storage.
 The Phase 6 checkpoint was a successful upload visible in the list and PostgreSQL.
-
-## Verified behavior
 
 - The API accepts one multipart file. Allowed pairs are .mp4 with video/mp4
   and .webm with video/webm. It checks filename syntax, size, container header
@@ -94,7 +131,7 @@ no pending operations, four OK summaries and clean Ruff checks. Tests roll
 back sample writes. Existing uploads should remain. The [optional live example](setup.md#video-uploads)
 creates a new persistent row and file on every successful POST.
 
-## Known issues and open decisions
+## Phase 6 limitations at handoff
 
 - Cloud request logs show the nested route as /videos or /videos/{video_id},
   omitting the /api prefix. The public URLs include /api.
