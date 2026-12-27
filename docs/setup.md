@@ -761,3 +761,95 @@ The official loader checks cached weights at CLIP_CACHE_DIR or ~/.cache/clip.
 Missing weights can trigger a first download. A failed checksum stops loading
 so the operator can check the file. Structured load logs omit paths, prompts,
 image contents and embeddings. FastAPI startup and upload never invoke CLIP.
+
+## Qdrant frame index
+
+Use the existing Windows CLIP environment, root configuration and Docker
+Compose Qdrant service. Commands run from the repository root. Keep the
+service on loopback. The examples assume the default URL and collection.
+QDRANT_COLLECTION may contain 1–64 letters, digits, underscores or hyphens.
+Existing installations need no .env edits. Use a dedicated collection for
+each embedding space. A matching width alone cannot identify a model.
+
+### Isolated checks
+
+```powershell
+$py = ".\backend\.venv\Scripts\python.exe"
+$env:CLIP_CACHE_DIR = "D:\DevCache\clip"
+& $py -m unittest discover -s tests -p "test_frame_index.py" -v
+docker compose up -d --wait qdrant
+& $py -m scripts.check_qdrant
+& $py -m scripts.frames smoke
+```
+
+Stop on an error. Expect ten tests and the smoke test PASS line. The smoke
+command encodes a fixed prompt and constructs controlled vectors from it.
+It creates a uniquely named temporary collection and checks two videos,
+batch replay, exact count, cosine ordering, payloads, filtering, pruning,
+repeated deletion and isolation. It drops only its own collection in a
+finally block. Abrupt termination can leave a vidintel_smoke_ collection.
+
+### Index and search the existing fixture
+
+Each CLI invocation loads CLIP once, using the existing cache. Initialization
+measures a real encoded text vector. Image batches must match that width.
+The Phase 8 service currently produces 512 components. Initialization accepts
+one unnamed dense float32 cosine vector and refuses incompatible schemas.
+It never recreates an existing collection. Use a new name on mismatch.
+FastAPI startup performs no collection writes or model loading.
+
+```powershell
+$id = "2fe08329-a61d-4d7e-98b7-d7ca20c911a0"
+& $py -m scripts.frames init
+& $py -m scripts.frames index $id
+& $py -m scripts.frames index $id
+& $py -m scripts.frames search --video-id $id --limit 3
+```
+
+Use the UUID of a video with a complete local Phase 7 extraction. At the
+prompt enter "a colorful television test pattern" without quotes. For global
+search use `& $py -m scripts.frames search --limit 10`. The CLI embeds the
+query and calls FrameIndex.search with one vector. Scores rank similarity.
+They cannot guarantee action recognition. No HTTP search endpoint is added.
+
+### Verify payloads and replay
+
+Open http://127.0.0.1:6333/dashboard or run this read-only inspection.
+For custom settings substitute the actual local endpoint and collection.
+
+```powershell
+$url = "http://127.0.0.1:6333/collections/vidintel_frames"
+(Invoke-RestMethod $url).result.config.params.vectors
+$filter = @{must = @(@{key = "video_id"; match = @{value = $id}})}
+$body = @{filter = $filter; exact = $true} | ConvertTo-Json -Depth 8
+(Invoke-RestMethod -Method Post -Uri "$url/points/count" -ContentType "application/json" -Body $body).result.count
+$body = @{filter = $filter; limit = 10; with_payload = $true; with_vector = $false} | ConvertTo-Json -Depth 8
+$page = Invoke-RestMethod -Method Post -Uri "$url/points/scroll" -ContentType "application/json" -Body $body
+$page.result.points | ConvertTo-Json -Depth 6
+```
+
+For the five-second fixture expect an exact filtered count of three after
+either run. Compare IDs before and after replay. Scroll order can vary.
+Check video_id, model ViT-B/32, dimension 512 and these payload values.
+
+| frame_number (source index) | timestamp_seconds | frame_path under STORAGE_DIR |
+|---:|---:|---|
+| 0 | 0 | thumbnails/&lt;uuid&gt;/frame_000000.jpg |
+| 48 | 2 | thumbnails/&lt;uuid&gt;/frame_000001.jpg |
+| 96 | 4 | thumbnails/&lt;uuid&gt;/frame_000002.jpg |
+
+UUIDv5 uses the video UUID as namespace and source:<zero-based index> as
+the name. The same source frame overwrites the same point across retries.
+The indexer validates manifest order and generated filenames, embeds at most
+CLIP_BATCH_SIZE thumbnails at once, waits for each write, then removes stale
+IDs for that video. A failed job may expose a partial index. Rerun the full
+index command after resolving the error. Avoid concurrent reindex and delete
+for the same video. Keep the local extraction immutable during indexing.
+
+### Optional deletion
+
+Only when you intend to remove the selected video's vectors, verify the UUID
+then run `& $py -m scripts.frames delete $id --confirm`. Repeat the filtered
+count check and expect zero. Other videos, thumbnails, original media and SQL
+rows are preserved. The index command restores vectors from the extraction.
+The isolated smoke test already verifies deletion without changing your index.

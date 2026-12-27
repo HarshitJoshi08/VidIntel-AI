@@ -1,5 +1,59 @@
 # VidIntel AI development status
 
+## Phase 9 · Qdrant frame index verified on Windows
+
+The [CLI and verification guide](setup.md#qdrant-frame-index) covers explicit
+initialization, thumbnail indexing, query-vector search, filtering and scoped
+deletion. No migration, API endpoint, dependency or automatic upload processing
+was added. PostgreSQL status remains unchanged. The existing REST client uses
+QDRANT_URL. QDRANT_COLLECTION defaults to vidintel_frames.
+
+Cloud verification passed 81 tests (74 default, 1 upload, 3 persistence and
+3 service), Ruff checks for 40 files and Alembic checks at 0002_videos.
+Ten new tests cover mocked REST operations, local cosine queries, retry IDs,
+manifest validation and interrupted batches. A disposable Qdrant 1.15.5 server
+with client 1.15.1 passed the two-video smoke test. A separate point survived
+a server restart and was searchable before deletion.
+
+A generated five-second video yielded three thumbnails. The cloud CLI test
+used the Phase 8 encoder with randomly initialized ViT-B/32 weights on CPU.
+Initialization twice succeeded, two index runs left exactly three points,
+filtered search returned the expected frame references and deletion left no
+hits. This cloud run verified the data path only.
+
+### Windows verification
+
+The developer used pretrained ViT-B/32 on cuda:0 with batch size 4. The
+isolated two-video smoke test verified scoped deletion and removed its
+temporary collection. The persistent vidintel_frames collection used 512
+dimensions and cosine distance. Indexing the five-second synthetic video
+twice preserved exactly three points and all three deterministic IDs.
+
+After a Qdrant container restart, the filtered count and IDs were unchanged.
+The query “a colorful television test pattern” returned the same ranking and
+scores before and after the restart without another indexing run.
+
+| Rank | Source frame | Time | Cosine score |
+|---|---:|---:|---:|
+| 1 | 96 | 4 s | 0.32241237 |
+| 2 | 48 | 2 s | 0.31548455 |
+| 3 | 0 | 0 s | 0.31356305 |
+
+The scores match the Phase 8 in-memory results to four decimal places on
+this fixture. This comparison does not establish general retrieval quality.
+The Windows regression run recorded 80 passes, one skip and no failures.
+All ten frame index tests passed. Dependency checks, Ruff lint and formatting
+for 40 files passed. Alembic reported 0002_videos with no pending changes.
+
+### Operational limits
+
+Partial writes can be visible until a successful retry. Serialize operations
+on a given video. No atomic cross-store lifecycle is implemented.
+
+Changed files relative to 64c5072 include `.env.example`, `backend/app/config.py`,
+`backend/app/frame_index.py`, `backend/app/indexing.py`, `scripts/frames.py`,
+`tests/test_frame_index.py`, `README.md`, `docs/setup.md` and this report.
+
 ## Phase 8 · CLIP image and text embeddings verified on Windows CUDA
 
 The [service and smoke test](setup.md#embedding-service) add opt-in image and

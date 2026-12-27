@@ -1,0 +1,81 @@
+"""Stream a trusted local Phase 7 manifest into the frame index."""
+
+from contextlib import ExitStack
+from pathlib import Path
+from typing import Protocol
+from uuid import UUID
+
+import numpy as np
+from PIL import Image
+from pydantic import TypeAdapter, ValidationError
+
+from .config import Settings
+from .extraction import MAX_SAMPLES, Extraction
+from .frame_index import FrameIndex, IndexFailure
+
+
+class ImageEncoder(Protocol):
+    def embed_images(self, images: list[Image.Image]) -> np.ndarray: ...
+
+
+def _file(path: Path) -> Path:
+    if path.resolve() != path or not path.is_file():
+        raise IndexFailure("Missing or unsafe extraction file. Check the thumbnail directory.")
+    return path
+
+
+def _manifest(folder: Path, video_id: UUID) -> Extraction:
+    path = _file(folder / "manifest.json")
+    if path.stat().st_size > 4_000_000:
+        raise IndexFailure("Manifest exceeds the extraction limits.")
+    try:
+        data = TypeAdapter(Extraction).validate_json(path.read_bytes(), strict=True)
+    except ValidationError:
+        raise IndexFailure("Invalid Phase 7 manifest structure.") from None
+    if data.video_id != str(video_id) or not 1 <= len(data.frames) <= MAX_SAMPLES:
+        raise IndexFailure("Manifest video ID or sample count mismatch.")
+    previous_index, previous_time = -1, -1.0
+    for i, frame in enumerate(data.frames):
+        if (
+            frame.filename != f"frame_{i:06d}.jpg"
+            or not previous_index < frame.source_index < data.frame_count
+            or not np.isfinite(frame.timestamp_seconds)
+            or not previous_time < frame.timestamp_seconds
+            or frame.timestamp_seconds < 0
+        ):
+            raise IndexFailure("Invalid frame reference or order in manifest.")
+        _file(folder / frame.filename)
+        previous_index, previous_time = frame.source_index, frame.timestamp_seconds
+    return data
+
+
+def index_video(
+    index: FrameIndex, settings: Settings, video_id: UUID, encoder: ImageEncoder
+) -> int:
+    """Upsert first. An interrupted run can be replayed without changing IDs."""
+    if not isinstance(video_id, UUID):
+        raise ValueError("A video UUID is required.")
+    folder = settings.thumbnails_dir / str(video_id)
+    ids: list[str] = []
+    try:
+        frames = _manifest(folder, video_id).frames
+        step = settings.clip_batch_size
+        for start in range(0, len(frames), step):
+            batch = frames[start : start + step]
+            with ExitStack() as stack:
+                images = []
+                for frame in batch:
+                    image = stack.enter_context(
+                        Image.open(_file(folder / frame.filename), formats=["JPEG"])
+                    )
+                    if max(image.size) > 320:
+                        raise IndexFailure("Unexpected thumbnail dimensions.")
+                    images.append(image)
+                vectors = encoder.embed_images(images)
+            ids.extend(index.upsert(video_id, batch, vectors))
+    except (OSError, Image.DecompressionBombError):
+        raise IndexFailure(
+            "Cannot read extracted frames. Check the manifest and JPEG files."
+        ) from None
+    index.prune(video_id, ids)
+    return len(ids)

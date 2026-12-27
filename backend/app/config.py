@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     postgres_port: int = Field(default=5432, ge=1, le=65535)
     postgres_password: SecretStr = Field(repr=False, exclude=True)
     qdrant_url: HttpUrl = Field(default="http://127.0.0.1:6333", repr=False)
+    qdrant_collection: str = Field(default="vidintel_frames", pattern=r"^[a-zA-Z0-9_-]{1,64}$")
 
     storage_dir: Path = Path("storage")
     max_upload_mb: int = Field(default=500, gt=0)
