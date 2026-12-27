@@ -1,5 +1,62 @@
 # VidIntel AI development status
 
+## Phase 11 · Semantic video search · Windows verification complete
+
+The [search API guide](setup.md#semantic-video-search) covers ranked text
+queries, optional video filtering and JPEG retrieval. Only completed rows
+with matching preview metadata qualify. The bounded candidate pool can
+produce short result lists. No dependency or migration changes were needed.
+
+All 94 cloud tests passed (82 default, one upload, three persistence,
+three service and five processing). Eight mocked search tests cover
+validation, ranking, filtering, stale points, missing previews, empty
+responses and service failures. The processing suite also verifies search
+and thumbnail access with real PostgreSQL and Qdrant and a fake encoder.
+Ruff passed for 44 files. Alembic detected no schema changes.
+
+A separate CPU run with randomly initialized ViT-B/32 weights processed a
+five-second MP4, returned three ranked matches and fetched all three JPEGs.
+The Windows verification below used pretrained CLIP weights.
+
+### Windows verification
+
+The semantic search API successfully queried existing Phase 10 vectors
+using OpenAI CLIP ViT-B/32 on CUDA device cuda:0. The model produced
+normalized 512-dimensional text embeddings.
+
+A filtered search for a colorful television test pattern returned three
+ranked frames at 4, 0 and 2 seconds. Their cosine similarity scores were
+0.321089, 0.314924 and 0.311890 respectively.
+
+All three thumbnail endpoints returned HTTP 200 and valid 320 x 180 JPEGs.
+The downloaded images matched the stored files byte-for-byte using SHA256.
+The nosniff and no-store response headers were verified.
+
+Five subsequent queries produced the following local measurements.
+
+| Measurement | Duration |
+|---|---:|
+| Initial search including model initialization | 11.179 s |
+| Minimum warm search | 84.15 ms |
+| Maximum warm search | 138.92 ms |
+| Average warm search | 104.35 ms |
+| Median warm search | 94.39 ms |
+
+The two descriptions most closely related to the synthetic test pattern
+received the highest scores among the five queries. These observations
+cover a small local fixture. Larger collections and real-world relevance
+require separate evaluation.
+
+Manual API checks passed for invalid inputs, result limits, unknown UUIDs,
+queued-video exclusion, unfiltered search, whitespace normalization and
+protected thumbnail access.
+
+The Windows regression suite ran 94 tests with 93 passing, one skipped
+and zero failures. All eight search unit tests and five processing and
+search integration tests passed. Ruff lint and formatting passed across
+44 files. Dependency checks passed. Alembic remained at 0002_videos with
+no pending schema changes. Qdrant remained reachable with one collection.
+
 ## Phase 10 · Synchronous processing verified on Windows
 
 The [processing endpoint and recovery guide](setup.md#video-processing) covers

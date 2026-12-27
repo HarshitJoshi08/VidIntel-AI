@@ -170,3 +170,27 @@ class ProcessingTests(unittest.TestCase):
         self.assertEqual(manifest.read_text(encoding="utf-8"), invalid)
         self.assertEqual(self.points(), [])
         self.encoder.embed_images.assert_not_called()
+
+    def test_search_completed_only(self):
+        self.encoder.embed_images.side_effect = [
+            np.eye(2, dtype=np.float32),
+            np.array([[-1, 0]], dtype=np.float32),
+        ]
+        self.assertEqual(self.api.post(self.process).status_code, 200)
+        body = {"query": "red", "video_id": self.id}
+        result = self.api.post("/api/search", json=body)
+        self.assertEqual(result.status_code, 200, result.text)
+        rows = result.json()
+        self.assertEqual([row["timestamp_seconds"] for row in rows], [0, 1, 2])
+        url = rows[0]["thumbnail_url"]
+        self.assertEqual(self.api.get(url).content, (self.folder / "frame_000000.jpg").read_bytes())
+        self.assertEqual(
+            self.api.post("/api/search", json={**body, "video_id": str(uuid4())}).json(), []
+        )
+        table = Video.__table__
+        with app.state.engine.begin() as conn:
+            conn.execute(
+                table.update().where(table.c.id == UUID(self.id)).values(status="processing")
+            )
+        self.assertEqual(self.api.post("/api/search", json={"query": "red"}).json(), [])
+        self.assertEqual(self.api.get(url).status_code, 404)

@@ -29,7 +29,10 @@ def _file(path: Path) -> Path:
     return path
 
 
-def _manifest(folder: Path, video_id: UUID) -> Extraction:
+def load_manifest(
+    folder: Path, video_id: UUID, *, expected: Video | None = None, check_files: bool = True
+) -> Extraction:
+    """Search checks individual files on demand. Indexing checks all before writing."""
     path = _file(folder / "manifest.json")
     if path.stat().st_size > 4_000_000:
         raise PreviewFailure("Manifest exceeds the extraction limits.")
@@ -49,8 +52,17 @@ def _manifest(folder: Path, video_id: UUID) -> Extraction:
             or frame.timestamp_seconds < 0
         ):
             raise PreviewFailure("Invalid frame reference or order in manifest.")
-        _file(folder / frame.filename)
+        if check_files:
+            _file(folder / frame.filename)
         previous_index, previous_time = frame.source_index, frame.timestamp_seconds
+    if expected is not None and (
+        expected.id != video_id
+        or data.interval_seconds != round(expected.sampling_interval_seconds * 1e6) / 1e6
+        or (data.width, data.height) != (expected.width, expected.height)
+        or not np.isfinite(data.duration_seconds)
+        or round(data.duration_seconds * 1000) != expected.duration_ms
+    ):
+        raise PreviewFailure("Manifest does not match the registered upload.")
     return data
 
 
@@ -68,15 +80,7 @@ def index_video(
     folder = settings.thumbnails_dir / str(video_id)
     ids: list[str] = []
     try:
-        data = _manifest(folder, video_id)
-        if expected is not None and (
-            expected.id != video_id
-            or data.interval_seconds != round(expected.sampling_interval_seconds * 1e6) / 1e6
-            or (data.width, data.height) != (expected.width, expected.height)
-            or not np.isfinite(data.duration_seconds)
-            or round(data.duration_seconds * 1000) != expected.duration_ms
-        ):
-            raise PreviewFailure("Manifest does not match the registered upload.")
+        data = load_manifest(folder, video_id, expected=expected)
         frames = data.frames
         step = settings.clip_batch_size
         for start in range(0, len(frames), step):

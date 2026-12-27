@@ -955,3 +955,104 @@ foreach ($attempt in 1,2) {
 
 Expect the same three points twice. The generated video checks timing and
 storage. CLIP similarity on individual images cannot establish action recognition.
+
+## Semantic video search
+
+Start the API as described under [Video processing](#video-processing).
+Use a completed upload and the same CLIP configuration and Qdrant collection
+used to process it. The interactive API reference is at
+http://127.0.0.1:8000/docs. Keep this unauthenticated API on loopback.
+
+### POST /api/search
+
+Send JSON with a required string `query` (1–512 characters before trimming).
+Whitespace collapses to single spaces. Blank queries, remaining nonprintable
+characters, extra fields, invalid UUIDs and invalid limits return 422.
+The model accepts up to 77 tokens including its two markers. Shorten the
+query if tokenization exceeds that context. Queries are never truncated.
+
+`limit` is an integer from 1 to 50, default 10. Omit `video_id` or send null
+for all completed videos. Supply a UUID to restrict the Qdrant lookup.
+Example request for a single video
+
+```json
+{
+  "query": "a bicycle on a street",
+  "limit": 1,
+  "video_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+}
+```
+
+Example 200 response with illustrative values
+
+```json
+[
+  {
+    "point_id": "f1fd77d7-9afd-512d-9987-83773a2f5998",
+    "video_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    "frame_number": 48,
+    "timestamp_seconds": 2.0,
+    "thumbnail_url": "/api/videos/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/thumbnails/1",
+    "score": 0.31,
+    "original_filename": "street.mp4",
+    "duration_ms": 5000,
+    "width": 640,
+    "height": 360
+  }
+]
+```
+
+Scores are cosine similarities in descending order. Higher values indicate
+closer matches for this query. Even weak matches can rank first. CLIP compares
+individual frames and cannot reliably establish motion or action.
+
+The API uses normalized CLIP text embeddings and reads up to four times
+the requested limit, capped at 100 Qdrant candidates. It checks completed
+PostgreSQL rows, point identity, model, dimension and sampled frame metadata
+against local manifests. Deleted, unfinished, incompatible and unavailable
+matches are skipped. This can return fewer results than requested, including
+an empty array even when lower-ranked candidates exist. There is no pagination.
+An empty collection or unknown video returns 200 with `[]` when services are
+ready. Missing or incompatible collections and service outages return 503.
+Initialize a missing collection with `python -m scripts.frames init` or process
+a video. Search never writes to the index.
+
+### GET /api/videos/{video_id}/thumbnails/{sample}
+
+Resolve the returned URL against the API origin. The final integer is the
+zero-based preview number. The example refers to the second sample, source
+frame 48. The server accepts no filename, verifies the completed row and
+manifest, and checks the generated file under the local thumbnail folder.
+Expect 200 image/jpeg, 404 for an unavailable preview or 422 for invalid
+parameters. No static storage directory is mounted.
+
+### Windows search checkpoint
+
+With the API running, use a second PowerShell terminal. This selects the most
+recent completed upload among the first 100 records. Replace the query with
+a visual description appropriate to your video.
+
+```powershell
+$api = "http://127.0.0.1:8000"
+$videos = Invoke-RestMethod "$api/api/videos?limit=100" -ErrorAction Stop
+$video = $videos | Where-Object status -eq "completed" | Select-Object -First 1
+if (!$video) { throw "Process a video first" }
+$body = @{query="a colorful television test pattern"; limit=3; video_id=$video.id} | ConvertTo-Json
+$hits = Invoke-RestMethod "$api/api/search" -Method Post -ContentType "application/json" -Body $body -ErrorAction Stop
+if (!$hits -or $hits.Count -gt 3) { throw "Unexpected result count" }
+$previous = [double]::PositiveInfinity
+foreach ($hit in $hits) {
+    if ($hit.video_id -ne $video.id -or $hit.score -gt $previous) { throw "Filter or ranking failed" }
+    $previous = $hit.score
+    if ($hit.thumbnail_url -notmatch "^/api/videos/$($video.id)/thumbnails/[0-9]+$") { throw "Unexpected URL" }
+    $preview = Invoke-WebRequest -UseBasicParsing -Uri "$api$($hit.thumbnail_url)" -ErrorAction Stop
+    if ($preview.Headers["Content-Type"] -ne "image/jpeg" -or !$preview.RawContentLength) { throw "Invalid preview" }
+}
+$hits | Format-Table frame_number,timestamp_seconds,score,thumbnail_url
+```
+
+For the five-second processing fixture expect frames 0, 48 and 96 at 0, 2
+and 4 seconds in similarity order. Run the mocked tests with
+`python -m unittest discover -s tests -p test_search.py -v`. The opt-in
+`processing_api.py` suite also checks HTTP search against real Qdrant
+and PostgreSQL with controlled encoder outputs.
