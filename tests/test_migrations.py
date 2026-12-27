@@ -34,3 +34,20 @@ class MigrationTests(unittest.TestCase):
     def test_offline_rollback(self):
         command.downgrade(self.config, "0001_baseline:base", sql=True)
         self.assertIn("DELETE FROM alembic_version", self.output.getvalue())
+
+    def test_video_upgrade(self) -> None:
+        command.upgrade(self.config, "0001_baseline:0002_videos", sql=True)
+        sql = self.output.getvalue()
+        self.assertIn("CREATE TABLE videos", sql)
+        self.assertIn("CREATE TRIGGER videos_updated_at", sql)
+        self.assertNotIn("DROP ", sql)
+
+    def test_video_path(self) -> None:
+        from backend.app.models import Video
+
+        row = Video.for_upload("mp4", original_filename=r"..\private.mp4")
+        self.assertEqual(row.id.version, 4)
+        self.assertEqual(row.relative_path, f"videos/{row.id}/original.mp4")
+        for extension in ("../mp4", "a:b", "mp4.exe", "", "mp4\\file"):
+            with self.assertRaises(ValueError):
+                Video.for_upload(extension)

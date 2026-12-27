@@ -22,7 +22,7 @@ The following components are available:
 - PostgreSQL and Qdrant infrastructure
 - Shared Qdrant REST client and read-only connectivity check (`python -m scripts.check_qdrant`)
 - SQLAlchemy sessions and a PostgreSQL smoke test (`python -m scripts.check_postgres`)
-- Alembic migration history with an empty application schema (see [setup](docs/setup.md))
+- PostgreSQL video metadata and Alembic migrations (see [setup](docs/setup.md))
 - GPU and CLIP verification scripts
 
 Video upload, frame indexing, semantic search and timestamp-based

@@ -421,37 +421,68 @@ successful writes. Session cleanup rolls back outstanding transactions.
 
 ## PostgreSQL migration history
 
-Run from the repository root with the backend virtual environment active.
-Refresh dependencies from `backend/windows-base.lock`. Preview the baseline
-without connecting to PostgreSQL.
+Use the repository root and activated backend environment. The API and Alembic
+share settings and engine construction. Keep credentials in the local .env.
+FastAPI never runs migrations automatically. Check that the target is your
+development database. Back up valuable data before migration.
 
 ```powershell
-python -m alembic heads
+docker compose up -d --wait
+python -m alembic current
 python -m alembic history
-python -m alembic upgrade 0001_baseline --sql
+python -m alembic upgrade 0001_baseline:0002_videos --sql
+docker compose exec -T postgres psql -U vidintel -d vidintel -c "SELECT to_regclass('public.videos');"
 ```
 
-For a fresh development database, verify the target in your local settings
-and review the SQL first. The baseline creates only Alembic's version table.
-Stop if the database already has an unrelated migration history.
+For a fresh database or 0001_baseline, expect no videos relation.
+Stop for an unexpected revision or existing table. If already at 0002_videos,
+skip the upgrade. Review the SQL before applying it. A fresh upgrade includes
+the empty baseline automatically.
 
 ```powershell
+python -m alembic upgrade 0002_videos
 python -m alembic current
-python -m alembic upgrade 0001_baseline
-python -m alembic current
+python -m alembic check
+docker compose exec -T postgres psql -U vidintel -d vidintel -c "\d+ public.videos"
+python -m unittest discover -s tests -p "persistence_videos.py" -v
 ```
 
-Expect `0001_baseline (head)` at this revision. FastAPI startup never applies
-migrations. Online commands use the same settings as the API. Never put
-credentials in alembic.ini.
+Expect 0002_videos (head), no pending model changes and three passing tests.
+These opt-in tests write sample rows in a development transaction and roll
+it back. They require only PostgreSQL. The downgrade to 0001_baseline takes
+an exclusive lock and refuses to drop a populated table. Exercise rollback
+only on a disposable database.
 
-Only on a disposable test database at this baseline, verify rollback with
-`python -m alembic downgrade base`. The version table stays empty until you
-apply the baseline again. Future downgrades may remove data.
+### Video metadata
 
-Create manual revisions with `python -m alembic revision -m "describe change"`.
-Review both functions in backend/migrations/versions before applying a change.
-Autogeneration is disabled until model metadata is available.
+Use Video.for_upload with a verified lowercase container extension and probed
+metadata. Pass frame_interval_seconds as sampling_interval_seconds. Never use
+the original display name for disk access. The UUID is allocated before saving.
+The relative_path property gives videos/<uuid>/original.<extension> before
+flush. PostgreSQL generates the same storage_path under STORAGE_DIR. The UUID
+primary key makes these paths unique. Check file contents and containment in
+the upload implementation before writing. Filename syntax alone cannot
+validate a container. Qdrant owns embeddings and can reference the video UUID.
+
+Use the existing get_session dependency and an explicit session.begin() block
+for writes. Read by primary key with session.get(Video, video_id).
+Duration is in milliseconds. Unknown FPS is nullable. Timestamps use time zones.
+The upload time defaults to insertion time and can be provided separately.
+A database trigger maintains updated_at. The upload time and UUID index supports
+stable newest-first listing. Queued records start at zero frames. Only failed
+rows carry a short machine-readable error code. Keep exception text and paths
+out of this field. The schema validates states. Processing transitions and
+retry orchestration belong to the future processing implementation.
+
+### Creating future revisions
+
+Start from a database at head. Edit the ORM metadata and run
+`python -m alembic revision --autogenerate -m "describe change"`.
+Review both functions in backend/migrations/versions and manually account for
+checks, triggers and data transformations that Alembic can miss. Preview with
+`python -m alembic upgrade CURRENT_ID:NEW_ID --sql` using actual revision IDs.
+Test on a disposable database before applying the reviewed revision.
+Never edit an already applied migration.
 
 ## Qdrant REST connectivity
 

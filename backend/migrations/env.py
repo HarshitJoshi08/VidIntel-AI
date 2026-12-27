@@ -4,6 +4,7 @@ from alembic import context
 
 from backend.app.config import load_settings
 from backend.app.database import build_engine
+from backend.app.models import Base
 
 
 def run_migrations() -> None:
@@ -16,7 +17,7 @@ def run_migrations() -> None:
     engine = build_engine(load_settings())
     try:
         with engine.connect() as connection:
-            context.configure(connection=connection)
+            context.configure(connection=connection, target_metadata=Base.metadata)
             with context.begin_transaction():
                 context.run_migrations()
     finally:
