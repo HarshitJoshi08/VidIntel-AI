@@ -853,3 +853,105 @@ then run `& $py -m scripts.frames delete $id --confirm`. Repeat the filtered
 count check and expect zero. Other videos, thumbnails, original media and SQL
 rows are preserved. The index command restores vectors from the extraction.
 The isolated smoke test already verifies deletion without changing your index.
+
+## Video processing
+
+After upload, send an empty POST to `/api/videos/{video_id}/process`.
+The server runs synchronously in a FastAPI worker thread. Allow time for
+the model, full decode and all writes. A client timeout can leave work running.
+Check GET `/api/videos/{video_id}` before retrying. No job runs automatically.
+
+- The processor takes one PostgreSQL session advisory lock across videos
+  and API workers. A competing request receives 409. Run one local API worker
+  to limit model copies. Use a direct PostgreSQL connection, without transaction
+  pooling. The claim commits before media work, leaving no transaction open
+  during inference. An unknown UUID returns 404. Completed videos return
+  their existing metadata with 200 and skip all work.
+- Queued, failed and abandoned processing rows enter `processing` with zero
+  count and no error. The service checks the original path and byte size.
+  FFprobe reads media metadata. FFmpeg samples at the interval stored at
+  upload. Published previews from a previous run are reused after manifest
+  and file checks, including UUID, interval, dimensions and duration. Treat
+  local media as immutable. Same-size replacements cannot be ruled out.
+- CLIP measures vector width and the API creates a missing collection or
+  validates the existing schema. JPEGs and embeddings are handled in
+  CLIP_BATCH_SIZE batches. Only sample metadata and IDs accumulate up to
+  10,000 samples. Every payload uses the PostgreSQL UUID. The count represents
+  the last fully committed result. It changes to the sample total together
+  with `completed` after every upsert and stale-point prune is confirmed.
+- GET exposes `failed` and a safe error_code after ordinary failures.
+  For 422 check the original, FFmpeg tools and extraction limits. For
+  `invalid_previews`, inspect and move aside only the affected UUID preview
+  folder while idle. For 503 `clip_failed` check weights and GPU memory.
+  For `frame_index_failed` check Qdrant readiness and collection schema.
+  For 500 `processing_failed` check the runtime installation and service logs.
+  Fix the cause and POST again. Never edit status manually.
+- A hard stop can leave `processing`, a hidden thumbnails/.$UUID-* staging
+  folder and partial searchable points. PostgreSQL releases the lock on
+  disconnect. Once the old worker has stopped, retry the POST. Unpublished
+  stages are ignored and can be removed manually while idle. Normal failures
+  clean up staging files. A database outage can prevent recording a failure.
+  After connection loss ensure the old worker has exited before retrying.
+- PostgreSQL and Qdrant have no shared transaction. CLI searches can see
+  partial points until recovery. Retries replay batches with the same
+  video/source-frame UUIDs and prune only after all writes succeed. Keep
+  CLI mutations separate from API processing. If completed vectors were
+  externally deleted, restore them with the Phase 9 index command.
+
+### Real video checkpoint on Windows
+
+From the repository root in PowerShell, use the verified Phase 8 environment,
+migrated PostgreSQL and local Qdrant. The opt-in test uses unique temporary
+schemas and collections with cleanup and requires permission to create both.
+It mocks CLIP. The server command below uses pretrained weights.
+
+```powershell
+Set-Location "D:\Projects\VidIntel-AI"
+$py = ".\backend\.venv\Scripts\python.exe"
+$env:CLIP_CACHE_DIR = "D:\DevCache\clip"
+if (!(Test-Path "$env:CLIP_CACHE_DIR\ViT-B-32.pt")) { throw "Check cached weights" }
+docker compose up -d --wait
+if ($LASTEXITCODE) { throw "Check Docker" }
+& $py -m unittest discover -s tests -p processing_api.py -v
+if ($LASTEXITCODE) { throw "Processing tests failed" }
+& $py -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --no-access-log
+```
+
+In a second PowerShell window use the default two-second interval and
+vidintel_frames collection. This creates a persistent new upload and leaves
+previous videos alone. Check the server's clip.loaded event for cuda:0.
+
+```powershell
+Set-Location "D:\Projects\VidIntel-AI"
+$file = Join-Path $env:TEMP ("vidintel-" + [guid]::NewGuid() + ".mp4")
+ffmpeg -v error -f lavfi -i "testsrc2=size=640x360:rate=24:duration=5" -c:v mpeg4 "$file"
+if ($LASTEXITCODE) { throw "Fixture failed" }
+$base = "http://127.0.0.1:8000/api/videos"
+$upload = curl.exe -fsS -F "file=@$file;type=video/mp4" $base | ConvertFrom-Json
+if ($LASTEXITCODE -or !$upload.id -or $upload.status -ne "queued") { throw "Upload failed" }
+$id = $upload.id
+$q = "http://127.0.0.1:6333/collections/vidintel_frames/points/scroll"
+$filter = @{must=@(@{key="video_id"; match=@{value=$id}})}
+$body = @{filter=$filter; limit=4; with_payload=$true; with_vector=$false} | ConvertTo-Json -Depth 8
+foreach ($attempt in 1,2) {
+    $result = Invoke-RestMethod -Method Post -Uri "$base/$id/process" -ErrorAction Stop
+    $row = Invoke-RestMethod -Uri "$base/$id" -ErrorAction Stop
+    foreach ($v in @($result,$row)) {
+        if ($v.id -ne $id -or $v.status -ne "completed" -or $v.processed_frame_count -ne 3 -or $v.error_code) { throw "Unexpected video status" }
+    }
+    $page = Invoke-RestMethod -Method Post -Uri $q -ContentType "application/json" -Body $body -ErrorAction Stop
+    $points = @($page.result.points | Sort-Object { $_.payload.timestamp_seconds })
+    if ($points.Count -ne 3) { throw "Expected exactly three points" }
+    for ($i=0; $i -lt 3; $i++) {
+        $p = $points[$i].payload
+        if ($p.video_id -ne $id -or $p.timestamp_seconds -ne (2*$i) -or $p.frame_number -ne (48*$i) -or $p.dimension -ne 512) { throw "Unexpected payload" }
+    }
+    if ($attempt -eq 1) { $ids = @($points.id) }
+    elseif (Compare-Object $ids $points.id) { throw "Point IDs changed" }
+    $row | Select-Object id,status,processed_frame_count,error_code
+    $points.payload | Format-Table frame_number,timestamp_seconds,dimension
+}
+```
+
+Expect the same three points twice. The generated video checks timing and
+storage. CLIP similarity on individual images cannot establish action recognition.

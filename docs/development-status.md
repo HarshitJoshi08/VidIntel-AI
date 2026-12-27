@@ -1,5 +1,45 @@
 # VidIntel AI development status
 
+## Phase 10 · Synchronous processing verified on Windows
+
+The [processing endpoint and recovery guide](setup.md#video-processing) covers
+upload through confirmed Qdrant indexing. No new dependencies or migrations.
+One database-wide processing slot limits GPU use. API search and job queues
+remain outside this phase.
+
+Cloud checks passed on the Phase 9 baseline plus this patch. The 85 tests
+include 74 default, one upload, three persistence, three service and four
+processing tests. The latter use FFmpeg, isolated PostgreSQL 17.12 and Qdrant
+1.15.5 data and fake CLIP outputs. They cover interrupted claims, concurrent
+requests, partial writes, failed pruning, retries, completion, missing input
+and mismatched manifests. Ruff passed for 42 files. Alembic reported
+0002_videos at head with no pending operations.
+
+A separate API run used the migrated database, real Qdrant and the CPU
+ViT-B/32 architecture with random weights. A five-second MP4 yielded three
+512-dimensional points at 0, 2 and 4 seconds. A repeat POST returned the same
+completed record. This cloud run checked the integration only.
+
+### Windows verification
+
+A fresh five-second 640 × 360 MP4 at 24 fps started queued. The synchronous
+POST loaded pretrained CLIP ViT-B/32 on cuda:0 with a batch size of four.
+PostgreSQL recorded completion with three frames and no error. The original
+SHA256 stayed unchanged. FFprobe confirmed the preview timestamps of 0, 2
+and 4 seconds at source frames 0, 48 and 96.
+
+Qdrant returned exactly three finite 512-dimensional vectors with unit norms.
+The payloads matched the database UUID, thumbnail paths, timestamps and model.
+Repeating the POST preserved all deterministic point IDs, the exact count
+and the database update timestamp. The first request took 13.18 seconds
+including startup. The 18 ms repeat returned the existing record and gives
+no estimate of processing time for a new video.
+
+Of 85 tests, 84 passed and one was skipped in the default suite. All four
+processing tests passed. Dependency checks, Ruff lint and formatting for
+42 files, and Git whitespace checks passed. Alembic reported 0002_videos
+at head with no pending changes. Qdrant reported one collection afterward.
+
 ## Phase 9 · Qdrant frame index verified on Windows
 
 The [CLI and verification guide](setup.md#qdrant-frame-index) covers explicit

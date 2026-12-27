@@ -14,7 +14,8 @@ from starlette.datastructures import UploadFile
 
 from .database import get_session
 from .models import Video
-from .uploads import VideoError, inspect_media, prepare_video, receive_file
+from .processing import process_video
+from .uploads import VideoError, check_origin, inspect_media, prepare_video, receive_file
 
 router = APIRouter(prefix="/videos", tags=["videos"])
 Database = Annotated[Session, Depends(get_session)]
@@ -108,3 +109,13 @@ def get_video(video_id: UUID, session: Database) -> VideoInfo:
     if video is None:
         raise VideoError(404, "Video not found.")
     return VideoInfo.model_validate(video)
+
+
+@router.post("/{video_id}/process")
+def process(video_id: UUID, request: Request) -> VideoInfo:
+    """Wait for extraction and indexing. Retry interrupted or failed attempts."""
+    check_origin(request)
+    state = request.app.state
+    return VideoInfo.model_validate(
+        process_video(video_id, state.engine, state.settings, state.qdrant, state.logger)
+    )

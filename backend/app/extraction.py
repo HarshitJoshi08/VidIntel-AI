@@ -187,7 +187,12 @@ def _decode(path: Path, stage: Path, step: int) -> tuple[int, tuple[Frame, ...]]
 
 
 def extract_frames(
-    settings: Settings, video_id: UUID, storage_path: str, interval_seconds: float
+    settings: Settings,
+    video_id: UUID,
+    storage_path: str,
+    interval_seconds: float,
+    *,
+    expected_bytes: int | None = None,
 ) -> Extraction:
     """Publish a complete preview directory once. Never overwrite a previous run."""
     if not isinstance(video_id, UUID) or storage_path not in {
@@ -206,6 +211,8 @@ def extract_frames(
             raise ExtractionError("unsafe_path")
         if not path.is_file():
             raise ExtractionError("missing_original")
+        if expected_bytes is not None and path.stat().st_size != expected_bytes:
+            raise ExtractionError("original_size_mismatch")
         if final.exists() or final.is_symlink():
             raise ExtractionError("output_exists")
         duration, fps, width, height, expected = _probe(path)

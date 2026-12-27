@@ -1,0 +1,172 @@
+"""Opt-in PostgreSQL, FFmpeg and Qdrant workflow with a small fake encoder."""
+
+import subprocess
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import Mock, patch
+from uuid import UUID, uuid4
+
+import numpy as np
+from fastapi.testclient import TestClient
+from sqlalchemy.schema import CreateSchema, DropSchema
+
+from backend.app.config import load_settings
+from backend.app.embeddings import EmbeddingError
+from backend.app.frame_index import FrameIndex, IndexFailure
+from backend.app.main import app
+from backend.app.models import Video
+from backend.app.processing import process_video
+
+
+class ProcessingTests(unittest.TestCase):
+    def setUp(self):
+        root = Path(self.enterContext(TemporaryDirectory())).resolve()
+        self.name = "workflow_" + uuid4().hex
+        settings = load_settings().model_copy(
+            update={
+                "storage_dir": root,
+                "qdrant_collection": self.name,
+                "frame_interval_seconds": 1,
+                "clip_batch_size": 2,
+            }
+        )
+        self.enterContext(patch("backend.app.main.load_settings", return_value=settings))
+        self.api = self.enterContext(TestClient(app))
+        self.client = app.state.qdrant
+        engine = app.state.engine.execution_options(schema_translate_map={None: self.name})
+        self.enterContext(patch.object(app.state, "engine", engine))
+        with engine.begin() as conn:
+            conn.execute(CreateSchema(self.name))
+            Video.__table__.create(conn)
+        self.addCleanup(self.cleanup_schema)
+        self.assertFalse(self.client.collection_exists(self.name))
+        self.addCleanup(self.cleanup_points)
+        self.encoder = Mock()
+        self.encoder.embed_texts.return_value = np.array([[1, 0]], dtype=np.float32)
+        self.enterContext(
+            patch("backend.app.embeddings.get_clip_service", return_value=self.encoder)
+        )
+        path = root / "clip.mp4"
+        subprocess.run(
+            [
+                "ffmpeg",
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "color=red:s=160x120:r=5:d=3",
+                "-c:v",
+                "mpeg4",
+                str(path),
+            ],
+            check=True,
+            timeout=20,
+        )
+        response = self.api.post(
+            "/api/videos", files={"file": ("clip.mp4", path.read_bytes(), "video/mp4")}
+        )
+        self.assertEqual(response.status_code, 201, response.text)
+        self.id = response.json()["id"]
+        self.url = "/api/videos/" + self.id
+        self.process = self.url + "/process"
+        self.folder = settings.thumbnails_dir / self.id
+        self.original = settings.videos_dir / self.id / "original.mp4"
+
+    def cleanup_schema(self):
+        with app.state.engine.begin() as conn:
+            Video.__table__.drop(conn)
+            conn.execute(DropSchema(self.name))
+
+    def cleanup_points(self):
+        if self.client.collection_exists(self.name):
+            self.client.delete_collection(self.name)
+
+    def record(self):
+        return self.api.get(self.url).json()
+
+    def points(self):
+        return self.client.scroll(self.name, limit=10, with_payload=True)[0]
+
+    def test_retry_after_partial_batch(self):
+        self.encoder.embed_images.side_effect = [
+            np.eye(2, dtype=np.float32),
+            EmbeddingError("private"),
+        ]
+        result = self.api.post(self.process)
+        self.assertEqual(result.status_code, 503, result.text)
+        self.assertEqual(result.json(), {"detail": "clip_failed"})
+        self.assertEqual(self.record()["status"], "failed")
+        self.assertEqual(self.record()["error_code"], "clip_failed")
+        ids = {point.id for point in self.points()}
+        self.assertEqual(len(ids), 2)
+        self.encoder.embed_images.side_effect = lambda images: np.eye(2, dtype=np.float32)[
+            : len(images)
+        ]
+        with patch.object(FrameIndex, "prune", side_effect=IndexFailure("private")):
+            self.assertEqual(self.api.post(self.process).status_code, 503)
+        self.assertEqual(self.record()["processed_frame_count"], 0)
+        self.assertEqual(self.record()["error_code"], "frame_index_failed")
+        result = self.api.post(self.process)
+        self.assertEqual(result.status_code, 200, result.text)
+        self.assertEqual(result.json(), self.record())
+        self.assertEqual(result.json()["status"], "completed")
+        self.assertIsNone(result.json()["error_code"])
+        self.assertEqual(result.json()["processed_frame_count"], 3)
+        points = self.points()
+        self.assertEqual(len(points), 3)
+        self.assertTrue(ids.issubset({p.id for p in points}))
+        self.assertEqual({p.payload["video_id"] for p in points}, {self.id})
+        self.assertEqual(sorted(p.payload["timestamp_seconds"] for p in points), [0, 1, 2])
+        self.assertEqual(self.api.post(self.process).json(), result.json())
+        self.assertEqual(self.encoder.embed_images.call_count, 6)
+
+    def test_interruption_and_exclusion(self):
+
+        state = app.state
+
+        class Interrupted(BaseException):
+            pass
+
+        with patch("backend.app.processing._index", side_effect=Interrupted):
+            with self.assertRaises(Interrupted):
+                process_video(
+                    UUID(self.id), state.engine, state.settings, self.client, state.logger
+                )
+        self.assertEqual(self.record()["status"], "processing")
+        observed = []
+
+        def encode(images):
+            observed.append((self.record()["status"], self.api.post(self.process).status_code))
+            return np.eye(2, dtype=np.float32)[: len(images)]
+
+        self.encoder.embed_images.side_effect = encode
+        result = self.api.post(self.process)
+        self.assertEqual(result.status_code, 200, result.text)
+        self.assertEqual(observed, [("processing", 409)] * 2)
+
+    def test_invalid_requests_and_missing_source(self):
+        self.assertEqual(
+            self.api.post(self.process, headers={"Origin": "https://invalid.example"}).status_code,
+            403,
+        )
+        self.assertEqual(self.api.post(f"/api/videos/{uuid4()}/process").status_code, 404)
+        self.original.unlink()
+        self.assertEqual(self.api.post(self.process).status_code, 422)
+        self.assertEqual(self.record()["error_code"], "missing_original")
+        self.assertFalse(self.folder.exists())
+        self.encoder.embed_images.assert_not_called()
+
+    def test_wrong_manifest_preserved(self):
+        self.encoder.embed_texts.side_effect = EmbeddingError("private")
+        self.assertEqual(self.api.post(self.process).status_code, 503)
+        manifest = self.folder / "manifest.json"
+        invalid = manifest.read_text(encoding="utf-8").replace(self.id, str(uuid4()))
+        manifest.write_text(invalid, encoding="utf-8")
+        self.encoder.embed_texts.side_effect = None
+        self.assertEqual(self.api.post(self.process).status_code, 422)
+        self.assertEqual(self.record()["error_code"], "invalid_previews")
+        self.assertEqual(manifest.read_text(encoding="utf-8"), invalid)
+        self.assertEqual(self.points(), [])
+        self.encoder.embed_images.assert_not_called()
