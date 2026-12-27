@@ -1,0 +1,110 @@
+"""Upload and browse video metadata without exposing host storage paths."""
+
+import shutil
+from datetime import datetime
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Query, Request
+from pydantic import BaseModel, ConfigDict
+from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
+from starlette.datastructures import UploadFile
+
+from .database import get_session
+from .models import Video
+from .uploads import VideoError, inspect_media, prepare_video, receive_file
+
+router = APIRouter(prefix="/videos", tags=["videos"])
+Database = Annotated[Session, Depends(get_session)]
+
+
+class VideoInfo(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    original_filename: str
+    mime_type: str
+    file_size_bytes: int
+    duration_ms: int
+    width: int
+    height: int
+    fps: float | None
+    uploaded_at: datetime
+    status: str
+    processed_frame_count: int
+    sampling_interval_seconds: float
+    error_code: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+# The bounded streaming dependency handles parsing instead of FastAPI's eager form parser.
+UPLOAD_BODY = {
+    "requestBody": {
+        "required": True,
+        "content": {
+            "multipart/form-data": {
+                "schema": {
+                    "type": "object",
+                    "required": ["file"],
+                    "properties": {"file": {"type": "string", "format": "binary"}},
+                }
+            }
+        },
+    }
+}
+
+
+@router.post("", status_code=201, openapi_extra=UPLOAD_BODY)
+def upload_video(
+    request: Request, file: Annotated[UploadFile, Depends(receive_file)], session: Database
+) -> VideoInfo:
+    settings = request.app.state.settings
+    video = prepare_video(file, settings.frame_interval_seconds)
+    path = settings.storage_dir / video.relative_path
+    try:
+        settings.videos_dir.mkdir(parents=True, exist_ok=True)
+        if settings.videos_dir.resolve() != settings.videos_dir:
+            raise VideoError(503, "Unsafe video storage directory.")
+        path.parent.mkdir()
+        try:
+            with path.open("xb") as output:
+                shutil.copyfileobj(file.file, output, length=1024 * 1024)
+            inspect_media(path, video)
+            with session.begin():
+                session.add(video)
+                session.flush()
+                response = VideoInfo.model_validate(video)
+        except Exception:
+            path.unlink(missing_ok=True)
+            path.parent.rmdir()
+            raise
+    except OSError:
+        raise VideoError(503, "Cannot store video. Check disk space and permissions.") from None
+    except SQLAlchemyError:
+        raise VideoError(503, "Could not save video metadata.") from None
+    return response
+
+
+@router.get("")
+def list_videos(
+    session: Database,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Annotated[int, Query(ge=0, le=2147483647)] = 0,
+) -> list[VideoInfo]:
+    query = (
+        select(Video)
+        .order_by(Video.uploaded_at.desc(), Video.id.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    return [VideoInfo.model_validate(row) for row in session.scalars(query)]
+
+
+@router.get("/{video_id}")
+def get_video(video_id: UUID, session: Database) -> VideoInfo:
+    video = session.get(Video, video_id)
+    if video is None:
+        raise VideoError(404, "Video not found.")
+    return VideoInfo.model_validate(video)

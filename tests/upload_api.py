@@ -1,0 +1,78 @@
+"""Opt-in real FFmpeg and PostgreSQL upload tests with rollback and temporary storage."""
+
+import subprocess
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+from uuid import UUID
+
+import httpx
+from sqlalchemy.orm import Session
+
+from backend.app.config import load_settings
+from backend.app.database import get_session
+from backend.app.main import app
+from backend.app.models import Video
+
+
+class UploadTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self) -> None:
+        self.root = Path(self.enterContext(TemporaryDirectory())).resolve()
+        settings = load_settings().model_copy(update={"storage_dir": self.root, "max_upload_mb": 1})
+        self.enterContext(patch("backend.app.main.load_settings", return_value=settings))
+        await self.enterAsyncContext(app.router.lifespan_context(app))
+        conn = self.enterContext(app.state.engine.connect())
+        tx = conn.begin()
+        self.addCleanup(tx.rollback)
+
+        def db():
+            with Session(conn, join_transaction_mode="create_savepoint") as session:
+                yield session
+
+        self.enterContext(patch.dict(app.dependency_overrides, {get_session: db}))
+        self.api = await self.enterAsyncContext(
+            httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
+        )
+        self.conn = conn
+
+    def clip(self, ext: str) -> bytes:
+        path = self.root / f"sample.{ext}"
+        subprocess.run(
+            [
+                "ffmpeg",
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "color=red:s=160x120:r=5:d=1",
+                "-c:v",
+                "mpeg4" if ext == "mp4" else "libvpx",
+                str(path),
+            ],
+            check=True,
+            timeout=20,
+        )
+        return path.read_bytes()
+
+    async def test_upload_and_browse(self) -> None:
+        for ext in ("mp4", "webm"):
+            data = self.clip(ext)
+            result = await self.api.post(
+                "/api/videos", files={"file": (f"sample.{ext}", data, f"video/{ext}")}
+            )
+            self.assertEqual(result.status_code, 201, result.text)
+            item = result.json()
+            self.assertEqual(item["status"], "queued")
+            self.assertEqual(item["width"], 160)
+            self.assertNotIn("storage_path", item)
+            path = self.root / "videos" / item["id"] / f"original.{ext}"
+            self.assertEqual(path.read_bytes(), data)
+            detail = await self.api.get("/api/videos/" + item["id"])
+            self.assertEqual(detail.json(), item)
+            listing = await self.api.get("/api/videos")
+            self.assertIn(item, listing.json())
+            with Session(self.conn, join_transaction_mode="create_savepoint") as db:
+                row = db.get_one(Video, UUID(item["id"]))
+                self.assertEqual(self.root / row.storage_path, path)

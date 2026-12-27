@@ -16,6 +16,7 @@ from .config import load_settings
 from .database import build_engine
 from .observability import RequestLogging, create_logger, emit
 from .qdrant import build_qdrant_client
+from .uploads import VideoError
 
 
 @asynccontextmanager
@@ -46,7 +47,10 @@ class FrontendCORS:
             return
         origin = scope["app"].state.settings.frontend_origin
         cors = CORSMiddleware(
-            self.app, allow_origins=[origin], allow_methods=["GET"], expose_headers=["X-Request-ID"]
+            self.app,
+            allow_origins=[origin],
+            allow_methods=["GET", "POST"],
+            expose_headers=["X-Request-ID"],
         )
         await cors(scope, receive, send)
 
@@ -76,3 +80,8 @@ async def http_error(request: Request, exc: HTTPException) -> JSONResponse:
 async def invalid_request(request: Request, exc: RequestValidationError) -> JSONResponse:
     """Keep user input and validator internals out of validation responses."""
     return JSONResponse({"detail": "Invalid request"}, status_code=422)
+
+
+@app.exception_handler(VideoError)
+async def video_error(request: Request, exc: VideoError) -> JSONResponse:
+    return JSONResponse({"detail": exc.detail}, status_code=exc.status)

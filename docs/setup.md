@@ -545,3 +545,68 @@ If a service fails, run its check script from the connectivity sections above.
 If revisions differ, review migration history before making database changes.
 
 Use `python -m unittest discover -s tests -v` for unit tests without Docker.
+
+## Video uploads
+
+Use Python 3.11 from the activated backend environment at the repository root.
+Start Docker Desktop. Confirm the database is at 0002_videos using the migration
+section above. Existing Phase 5 installations need the updated multipart pin.
+
+```powershell
+python -m pip install --only-binary=:all: -r backend/windows-base.lock
+python -m pip check
+Get-Command ffmpeg,ffprobe
+docker compose up -d --wait
+python -m alembic current
+python -m unittest discover -s tests -v
+python -m unittest discover -s tests -p "upload_api.py" -v
+```
+
+The upload test generates tiny MP4 and WebM clips using the mpeg4 and libvpx
+encoders. It uses temporary storage and rolls back its PostgreSQL writes.
+For a persistent example, run the API in the first terminal.
+
+```powershell
+python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --no-access-log
+```
+
+Run these commands from the repository root in another PowerShell terminal.
+Each successful POST keeps a new original and a database row.
+
+```powershell
+$base = "http://127.0.0.1:8000/api/videos"
+$sample = Join-Path $env:TEMP ("vidintel-" + [guid]::NewGuid() + ".mp4")
+ffmpeg -v error -f lavfi -i "color=red:s=160x120:r=5:d=1" -c:v mpeg4 "$sample"
+if ($LASTEXITCODE -ne 0) { throw "Could not create test video" }
+$result = curl.exe -sS --fail-with-body -F "file=@$sample;type=video/mp4" $base
+if ($LASTEXITCODE -ne 0) { throw $result }
+$video = $result | ConvertFrom-Json
+$video
+Invoke-RestMethod "$base/$($video.id)"
+Invoke-RestMethod $base | ConvertTo-Json -Depth 4
+$id = [guid]$video.id
+docker compose exec -T postgres psql -U vidintel -d vidintel -c "SELECT id,status,storage_path FROM videos WHERE id='$id';"
+```
+
+- POST /api/videos accepts one multipart field named file. Expect 201 with
+  the UUID, queued status and metadata. No processing starts.
+- GET /api/videos returns a newest-first array ordered by upload time and UUID.
+  The default limit is 50, range 1 through 100. Offset defaults to zero.
+- GET /api/videos/{video_id} returns the same public metadata including status,
+  frame count and error code. Unknown UUIDs return 404.
+- Use .mp4 with video/mp4 or .webm with video/webm. Common MP4 ftyp brands
+  and WebM with a standard early DocType are supported. Unusual headers may
+  be rejected. FFprobe needs a video stream, dimensions and finite duration.
+  The 20-second probe checks metadata only. Later corruption or codec
+  incompatibilities can still prevent playback or decoding.
+- Invalid multipart input or filenames return 400, disallowed browser origins
+  403, oversize files 413, unsupported types 415 and unreadable metadata 422.
+  Use the API origin or FRONTEND_ORIGIN in browsers. Keep this unauthenticated
+  development service on loopback.
+- MAX_UPLOAD_MB defaults to 500 decimal MB per file, with 16 KiB extra for
+  multipart framing. Large files spool to the OS temp directory before copying
+  in 1 MiB chunks to STORAGE_DIR/videos/<uuid>/original.<ext>. Allow space for
+  both copies. Use a private writable root. Restart after changing settings.
+- Copy, probe and database failures trigger file cleanup. A crash, blocked
+  deletion or lost commit acknowledgement can still leave inconsistent state.
+  Check the listing before resubmitting. Repeated uploads create separate IDs.
