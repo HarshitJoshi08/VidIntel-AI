@@ -292,6 +292,57 @@ Vite variables are public. Keep secrets out of them.
 
 Press Ctrl+C to stop the development server.
 
+### Upload and status walkthrough
+
+For a configured Windows checkout, start PostgreSQL, Qdrant and FastAPI
+from the project root in PowerShell. Adjust the cache location if needed.
+
+```powershell
+Set-Location "D:\Projects\VidIntel-AI"
+$env:CLIP_CACHE_DIR = "D:\DevCache\clip"
+docker compose up -d --wait
+if ($LASTEXITCODE -ne 0) { throw "Docker startup failed" }
+$py = ".\backend\.venv\Scripts\python.exe"
+& $py -m alembic current
+if ($LASTEXITCODE -ne 0) { throw "Check database setup" }
+& $py -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --no-access-log
+```
+
+Leave this running. In a second PowerShell terminal, run
+
+```powershell
+Set-Location "D:\Projects\VidIntel-AI"
+$ready = Invoke-RestMethod "http://127.0.0.1:8000/api/v1/ready" -ErrorAction Stop
+if (!$ready.ready) { throw "Backend unavailable" }
+$env:VITE_API_BASE_URL = "http://127.0.0.1:8000"
+npm.cmd --prefix frontend run dev -- --port 5173 --strictPort
+```
+
+Visit http://localhost:5173 and choose Upload video. Confirm the filename
+and size. Set VITE_UPLOAD_HINT_MB in frontend/.env.local to match a custom
+MAX_UPLOAD_MB and restart Vite. Both default to 500 decimal MB. The API
+enforces the actual limit and inspects the file.
+
+- Send a valid MP4 or WebM. The progress bar tracks the multipart request
+  when the browser reports its length. Otherwise it stays indeterminate.
+  Small uploads can finish too quickly to see percentages. Only HTTP 201
+  with a queued record confirms success. Stop waiting or a 15-minute
+  timeout can leave the server handling a request. Refresh before resending.
+- Check the new queued card and select Process. The POST waits for indexing.
+  While the request is pending or a row on the current page is processing,
+  the visible tab refreshes the page of records every four seconds. Reads
+  do not overlap. Returning to the tab triggers a check. Manual Refresh
+  picks up external changes on idle pages.
+- Compare the badge and frame count with GET /api/videos/{video_id}.
+  The count is committed at completion. Short runs can skip the intermediate
+  display. A failed record shows its error code. After fixing the cause,
+  select Retry. For an interrupted run, retry only after the old request
+  stops. The backend lock rejects competing requests.
+- Try a disposable invalid MP4 and check the error. Cancel the dialog and
+  verify the library. Disconnect the network in browser developer tools
+  to test connection errors, then reconnect and refresh.
+
+
 ## 12. Troubleshooting
 
 ### Docker Engine unavailable

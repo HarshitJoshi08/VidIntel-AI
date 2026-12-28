@@ -8,7 +8,7 @@ import subprocess
 from dataclasses import asdict, dataclass
 from fractions import Fraction
 from pathlib import Path
-from tempfile import mkdtemp
+from tempfile import TemporaryFile, mkdtemp
 from threading import Timer
 from uuid import UUID
 
@@ -99,6 +99,51 @@ def _probe(path: Path) -> tuple[float, float | None, int, int, int | None]:
         )
     except (subprocess.SubprocessError, ValueError, TypeError, KeyError, IndexError, OverflowError):
         raise ExtractionError("unreadable_metadata") from None
+
+
+def _confirm_mp4_count(path: Path, declared: int, decoded: int) -> bool:
+    """Verify presentation frames and stored samples separately on mismatch."""
+
+    def counts(*options: str) -> dict:
+        with TemporaryFile() as errors:
+            result = subprocess.run(
+                [
+                    "ffprobe",
+                    "-v",
+                    "error",
+                    *_input_options(path),
+                    "-select_streams",
+                    "V:0",
+                    *options,
+                    "-show_entries",
+                    "stream=nb_read_frames,nb_read_packets",
+                    "-of",
+                    "json",
+                    str(path),
+                ],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=errors,
+                check=True,
+                timeout=TIMEOUT_SECONDS,
+            )
+            if errors.tell():
+                return {}
+        return json.loads(result.stdout)["streams"][0]
+
+    if path.suffix != ".mp4" or not 0 < decoded < declared:
+        return False
+    try:
+        visible = counts("-count_frames", "-count_packets")
+        if visible.get("nb_read_frames") != str(decoded):
+            return False
+        if visible.get("nb_read_packets") == str(declared):
+            return True
+        # An edit list can also hide packets from the default demuxer.
+        raw = counts("-ignore_editlist", "1", "-count_packets")
+        return raw.get("nb_read_packets") == str(declared)
+    except (subprocess.SubprocessError, ValueError, KeyError, IndexError, TypeError):
+        return False
 
 
 def _decode(path: Path, stage: Path, step: int) -> tuple[int, tuple[Frame, ...]]:
@@ -220,7 +265,7 @@ def extract_frames(
         stage = Path(mkdtemp(prefix=f".{video_id}-", dir=root))
         try:
             count, frames = _decode(path, stage, step)
-            if expected and count != expected:
+            if expected and count != expected and not _confirm_mp4_count(path, expected, count):
                 raise ExtractionError("incomplete_decode")
             if sum(1 for _ in stage.glob("*.jpg")) != len(frames):
                 raise ExtractionError("incomplete_decode")

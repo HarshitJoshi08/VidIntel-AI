@@ -47,12 +47,56 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 
 export const pageSize = 12;
 export const api = {
-  list: (offset: number) =>
-    request<Video[]>(`videos?limit=${pageSize + 1}&offset=${offset}`),
-  upload(file: File) {
-    const body = new FormData();
-    body.append("file", file);
-    return request<Video>("videos", { method: "POST", body });
+  list: (offset: number, signal: AbortSignal) =>
+    request<Video[]>(`videos?limit=${pageSize + 1}&offset=${offset}`, {
+      signal,
+    }),
+  upload(
+    file: File,
+    report: (percent: number | null) => void,
+    signal: AbortSignal,
+  ) {
+    return new Promise<Video>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      const abort = () => xhr.abort();
+      xhr.open("POST", `${base}/api/videos`);
+      xhr.responseType = "json";
+      xhr.timeout = 15 * 60 * 1000;
+      // Upload events measure multipart transfer only. Wait for the API's 201.
+      xhr.upload.onprogress = ({ lengthComputable, loaded, total }) => {
+        if (lengthComputable && total)
+          report(Math.floor((100 * loaded) / total));
+      };
+      xhr.upload.onload = () => report(100);
+      xhr.onerror = xhr.ontimeout = () =>
+        reject(
+          new Error(
+            "Upload connection lost or timed out. Refresh the library before retrying.",
+          ),
+        );
+      xhr.onabort = () =>
+        reject(
+          new Error("Upload stopped. Refresh the library before retrying."),
+        );
+      xhr.onload = () => {
+        const data = xhr.response;
+        if (xhr.status === 201 && data?.id && data.status === "queued")
+          resolve(data);
+        else
+          reject(
+            new Error(
+              typeof data?.detail === "string"
+                ? data.detail
+                : `Upload could not be confirmed (HTTP ${xhr.status}). Refresh before retrying.`,
+            ),
+          );
+      };
+      xhr.onloadend = () => signal.removeEventListener("abort", abort);
+      signal.addEventListener("abort", abort);
+      const body = new FormData();
+      body.append("file", file);
+      xhr.send(body);
+    });
   },
   process: (id: string) =>
     request<Video>(`videos/${encodeURIComponent(id)}/process`, {

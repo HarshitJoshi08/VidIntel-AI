@@ -1,5 +1,47 @@
 # VidIntel AI development status
 
+## Phase 14 · Upload progress and processing status · Windows upload and retry verified
+
+The frontend now distinguishes file transfer, server validation and processing.
+The library displays backend status and frame counts during synchronous requests.
+The backend now verifies MP4 frame-count discrepancies during extraction.
+No dependency or schema changes.
+
+Cloud verification included npm ci, Biome, TypeScript and Vite. Chromium used
+a running FastAPI instance with temporary storage, PostgreSQL, Qdrant and a
+delayed test encoder. A corrupt file returned 415. A valid upload returned
+201. A throttled upload displayed intermediate progress.
+A temporarily missing test original caused a failed record. Restoring
+it and choosing Retry showed processing with zero frames, then completed
+with three frames. Polling stopped on completion. Offline upload feedback
+also appeared.
+
+All 108 backend tests passed in the isolated Linux regression run.
+Ruff checked 46 files, Alembic found no schema drift, Qdrant responded,
+and the frontend lint and production build passed.
+
+### Windows verification
+
+Biome checked eight files and TypeScript passed. Vite built 20 modules
+in 174 ms. The extraction suite ran 14 tests with 13 passing and one
+skipped. Ruff passed for both updated Python files.
+
+A 4K HEVC MP4 uploaded through the browser initially failed extraction.
+The container declared 479 frames while FFprobe decoded 478. Strict
+FFmpeg decoding succeeded. On a short count, the extractor now checks
+the decoded frame count and stored packet count before accepting an MP4.
+This extra verification can increase processing time. Tests cover edited
+MP4s, unconfirmed counts and truncated files.
+
+Retrying the same video succeeded. The manifest recorded 478 decoded
+frames and eight samples at a two-second interval. PostgreSQL reported
+completed with eight frames and no error. Qdrant returned exactly eight
+points for the original video ID. The library displayed the thumbnail
+and completion message, and the user confirmed search worked.
+
+Search still ranks the nearest available frames even for unrelated queries.
+Relevance filtering remains a separate follow-up.
+
 ## Phase 13 · React workspace · Windows checkpoint passed
 
 The Vite starter now uses the Phase 12 API for uploads, processing,

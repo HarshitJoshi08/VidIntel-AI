@@ -430,3 +430,34 @@ dialog::backdrop {
     padding: 36px 10px;
   }
 }
+
+.notice {
+  margin-top: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px 8px 18px;
+  background: #e6f8ef;
+  border-radius: 12px;
+  color: #105b42;
+  overflow-wrap: anywhere;
+}
+.fileInfo,
+.transfer {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  margin-bottom: 16px;
+  font-size: 14px;
+}
+.fileInfo strong {
+  color: #171933;
+  white-space: normal;
+}
+progress {
+  width: 100%;
+  accent-color: var(--accent);
+}
+dialog {
+  box-sizing: border-box;
+  max-height: 90dvh;
+}

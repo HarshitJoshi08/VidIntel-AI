@@ -144,14 +144,12 @@ export function Library({ videos, busy, process, upload, filter }: Props) {
                   {new Date(v.uploaded_at).toLocaleDateString()} ·{" "}
                   {v.processed_frame_count} frames
                 </small>
-                {!running && v.error_code && (
+                {v.error_code && (
                   <small className="error">{v.error_code}</small>
                 )}
               </div>
               <div className="actions">
-                <span className={running ? "processing" : v.status}>
-                  {running ? "processing" : v.status}
-                </span>
+                <span className={v.status}>{v.status}</span>
                 {done ? (
                   <button type="button" onClick={() => filter(v)}>
                     <Icon name="search" />

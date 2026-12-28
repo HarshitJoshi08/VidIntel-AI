@@ -17,32 +17,73 @@ export function App() {
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState("");
   const input = useRef<HTMLInputElement>(null);
-  const listVersion = useRef(0);
+  const listRequest = useRef<AbortController | null>(null);
+  const [notice, setNotice] = useState("");
+  const [stale, setStale] = useState(false);
   const searchVersion = useRef(0);
-  const load = useCallback(async (start: number) => {
-    const version = ++listVersion.current;
-    setLoading(true);
-    setError("");
+  const load = useCallback(async (start: number, quiet = false) => {
+    if (quiet && listRequest.current) return;
+    listRequest.current?.abort();
+    const controller = new AbortController();
+    listRequest.current = controller;
+    const timeout = window.setTimeout(() => controller.abort(), 15000);
+    if (!quiet) {
+      setLoading(true);
+      setError("");
+      setStale(false);
+    }
     try {
-      const rows = await api.list(start);
-      if (version === listVersion.current) {
+      const rows = await api.list(start, controller.signal);
+      if (listRequest.current === controller) {
         setVideos(rows);
         setOffset(start);
+        setStale(false);
       }
     } catch (e) {
-      if (version === listVersion.current) setError((e as Error).message);
+      if (listRequest.current === controller) {
+        if (quiet) setStale(true);
+        else setError((e as Error).message);
+      }
     } finally {
-      if (version === listVersion.current) setLoading(false);
+      clearTimeout(timeout);
+      if (listRequest.current === controller) {
+        listRequest.current = null;
+        if (!quiet) setLoading(false);
+      }
     }
   }, []);
   useEffect(() => {
     void load(0);
+    return () => {
+      listRequest.current?.abort();
+      listRequest.current = null;
+    };
   }, [load]);
+
+  const watching =
+    !!busy || videos.slice(0, pageSize).some((v) => v.status === "processing");
+  useEffect(() => {
+    if (!watching || loading || error) return;
+    const refresh = () => {
+      if (!document.hidden) void load(offset, true);
+    };
+    const timer = window.setInterval(refresh, 4000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [watching, loading, error, offset, load]);
   async function process(video: Video) {
     setFailure("");
     setBusy(video.id);
+    setNotice("");
     try {
-      await api.process(video.id);
+      const row = await api.process(video.id);
+      if (row.status === "completed")
+        setNotice(
+          `${row.original_filename} completed · ${row.processed_frame_count} frames indexed.`,
+        );
     } catch (e) {
       setFailure((e as Error).message);
     } finally {
@@ -108,7 +149,10 @@ export function App() {
           </nav>
           <Upload
             disabled={!!busy}
-            finish={() => {
+            finish={(video) => {
+              setNotice(
+                `${video.original_filename} uploaded. Select Process to make it searchable.`,
+              );
               reset();
               setFailure("");
               void load(0);
@@ -165,8 +209,24 @@ export function App() {
         </section>
         {busy && (
           <p role="status">
-            Processing video. This request can take several minutes.
+            Processing requested. Status refreshes every 4 seconds. This can
+            take several minutes.
           </p>
+        )}
+        {notice && (
+          <div className="notice" role="status">
+            <span>{notice}</span>
+            <button
+              type="button"
+              aria-label="Dismiss"
+              onClick={() => setNotice("")}
+            >
+              <Icon name="close" />
+            </button>
+          </div>
+        )}
+        {stale && (
+          <p role="alert">Status may be outdated. Retrying automatically.</p>
         )}
         {failure && <p role="alert">{failure}</p>}
         <div className="line heading">

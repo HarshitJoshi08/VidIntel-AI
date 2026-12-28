@@ -117,6 +117,49 @@ class MediaTests(StoredVideoCase):
             timeout=30,
         )
 
+    def test_mp4_edit_list(self):
+        self.generate("-g", "120")
+        source = self.path.with_name("uncut.mp4")
+        self.path.rename(source)
+        # Retain the first packet for decoding but skip it during playback.
+        subprocess.run(
+            [
+                "ffmpeg",
+                "-v",
+                "error",
+                "-ss",
+                "0.041667",
+                "-i",
+                str(source),
+                "-c",
+                "copy",
+                str(self.path),
+            ],
+            check=True,
+            timeout=30,
+        )
+        self.assertEqual(_probe(self.path)[-1], 120)
+        result = self.extract()
+        self.assertEqual(result.frame_count, 119)
+        self.assertEqual([f.timestamp_seconds for f in result.frames], [0, 2, 4])
+
+    def test_unconfirmed_frame_count(self):
+        self.generate()
+        with (
+            patch("backend.app.extraction._decode", return_value=(119, ())),
+            self.assertRaisesRegex(ExtractionError, "incomplete_decode"),
+        ):
+            self.extract()
+        self.assertFalse(self.output.exists())
+
+    def test_truncated_faststart_mp4(self):
+        self.generate("-movflags", "+faststart")
+        data = self.path.read_bytes()
+        self.path.write_bytes(data[: len(data) // 2])
+        with self.assertRaises(ExtractionError):
+            self.extract()
+        self.assertFalse(self.output.exists())
+
     def test_checkpoint(self):
         self.generate()
         result = self.extract()
