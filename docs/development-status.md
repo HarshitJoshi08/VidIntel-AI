@@ -1,5 +1,38 @@
 # VidIntel AI development status
 
+## Phase 13 · React workspace · Windows checkpoint passed
+
+The Vite starter now uses the Phase 12 API for uploads, processing,
+library browsing, text search and timestamped media links. No new
+dependencies or backend changes. Library pages show 12 videos at a time.
+
+Cloud checks passed with Node 24.22.3, npm ci, Biome and the TypeScript
+production build. Headless Chromium exercised the empty library, MP4 upload,
+processing, filtered search, three result cards and an offline library error.
+Results fit 320 and 390 pixel viewports without horizontal scrolling.
+The isolated FastAPI test used PostgreSQL, Qdrant and a stand-in encoder.
+
+### Windows verification
+
+The application started with Node 24.21.0 and npm 11.19.0. After CSS
+line endings were normalized to LF, Biome checked eight files without
+changes. Git now enforces LF for frontend CSS alongside TypeScript.
+TypeScript passed and Vite 8.4.6 built 20 modules in 178 ms.
+
+Browser checks covered upload, processing, library thumbnails, filtered
+search and playback near a selected timestamp. Red and blue searches
+ranked the matching frames first in the synthetic clip. A street video
+showed 11 processed frames. For "yellow car", the first three results
+showed the car at 14, 12 and 16 seconds with cosine similarities of
+0.283, 0.271 and 0.255. Playback opened near 16 seconds when selected.
+These examples cover two clips and do not establish general accuracy.
+At 390 × 844, the processing filter displayed the empty state.
+
+The backend suite ran 105 tests with 103 passing, two skipped and zero
+failures. Ruff lint passed and all 46 files were formatted. Dependency
+checks passed. Alembic reported 0002_videos at head with no schema
+changes. Qdrant was reachable with one collection.
+
 ## Phase 12 · Media playback · Windows verification complete
 
 [Playback guide and browser check](setup.md#media-playback). The API serves

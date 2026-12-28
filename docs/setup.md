@@ -256,9 +256,10 @@ same model cache.
 npm.cmd --prefix frontend ci
 ```
 
-Verify the production build:
+Check formatting, lint rules, TypeScript and production bundling. The lint script uses the existing Biome 2.6.12 pin via npx and may need network access on first run.
 
 ```powershell
+npm.cmd --prefix frontend run lint
 npm.cmd --prefix frontend run build
 ```
 
@@ -268,11 +269,26 @@ Start the frontend:
 npm.cmd --prefix frontend run dev
 ```
 
-Open the local address displayed by Vite.
+Open http://localhost:5173 with the API running in a separate terminal.
+The browser origin must match FRONTEND_ORIGIN exactly. If Vite chooses a
+different port, free 5173 or adjust the backend origin and restart it.
 
-The current readiness page displays:
+The API defaults to http://127.0.0.1:8000. To override it, put
+`VITE_API_BASE_URL=http://127.0.0.1:8000` with the desired origin in
+`frontend/.env.local` before starting Vite or building. Omit /api.
+Vite variables are public. Keep secrets out of them.
 
-VidIntel AI frontend ready
+1. Upload an MP4 or WebM. Look for a queued card in the library.
+2. Select Process and wait for the synchronous request to finish. Refresh
+   the library after a disconnect. Retry only after the previous attempt stops.
+3. Search by visual description across completed videos or use Search on
+   one completed card. Verify up to 12 ranked frames. Similarity is a
+   cosine score. Sampling can miss short events.
+4. Open a result in a new tab and check playback near its timestamp.
+   Browser support depends on the original codec. Try H.264 MP4 first.
+5. Check grid and list views, status filtering within each page and
+   keyboard navigation. Stop the API and refresh to test error recovery.
+   Restart the API and select Try again.
 
 Press Ctrl+C to stop the development server.
 
