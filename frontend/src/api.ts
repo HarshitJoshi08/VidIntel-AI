@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+export type Sensitivity = "broad" | "balanced" | "strict";
 
 export type Video = {
   id: string;
@@ -102,10 +103,14 @@ export const api = {
     request<Video>(`videos/${encodeURIComponent(id)}/process`, {
       method: "POST",
     }),
-  search: (query: string, video_id?: string) =>
+  search: (
+    query: string,
+    video_id: string | undefined,
+    sensitivity: Sensitivity,
+  ) =>
     request<Match[]>("search", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ query, limit: 12, video_id }),
+      body: JSON.stringify({ query, limit: 12, video_id, sensitivity }),
     }),
 };

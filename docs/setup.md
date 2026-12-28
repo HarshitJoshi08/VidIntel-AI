@@ -1040,6 +1040,29 @@ query if tokenization exceeds that context. Queries are never truncated.
 
 `limit` is an integer from 1 to 50, default 10. Omit `video_id` or send null
 for all completed videos. Supply a UUID to restrict the Qdrant lookup.
+The optional `sensitivity` selects an inclusive minimum cosine similarity
+for each frame. Other values return HTTP 422.
+
+| Mode | Default cutoff | Effect |
+|---|---:|---|
+| `broad` | 0.20 | Includes weaker matches |
+| `balanced` (default) | 0.23 | Applies the configured baseline |
+| `strict` | 0.26 | Excludes more weak matches |
+
+Set `SEARCH_MIN_SCORE` in the backend environment (0 to 1) and restart
+the API to change the baseline. Broad subtracts 0.03 and Strict adds 0.03,
+clamped to [0, 1]. Existing vectors need no reindexing. Requests that omit
+sensitivity now use Balanced. Filtering precedes display rounding.
+An empty HTTP 200 response array `[]` means no eligible matches cleared
+the cutoff. Sampling and model limitations can hide relevant moments.
+
+For a manual check, select a completed street video containing a yellow
+car. Search for “yellow car”, then “a whale underwater”. Try all three
+modes and verify the video filter stays selected. With the same query,
+Strict should never add matches over Balanced. Check the browser network
+panel for the selected mode and video UUID. An empty array should display
+“No relevant moments found”. Results depend on the footage.
+
 Example request for a single video
 
 ```json

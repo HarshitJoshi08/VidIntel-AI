@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon, Wave } from "./Art";
-import { api, type Match, pageSize, type Video } from "./api";
+import { api, type Match, pageSize, type Sensitivity, type Video } from "./api";
 import { Library, Results } from "./Library";
 import { Upload } from "./Upload";
 
@@ -13,6 +13,7 @@ export function App() {
   const [failure, setFailure] = useState("");
   const [query, setQuery] = useState("");
   const [scope, setScope] = useState<Video>();
+  const [sensitivity, setSensitivity] = useState<Sensitivity>("balanced");
   const [hits, setHits] = useState<Match[]>();
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState("");
@@ -100,7 +101,7 @@ export function App() {
     setQuery("");
     if (video) input.current?.focus();
   }
-  async function search() {
+  async function search(mode: Sensitivity = sensitivity) {
     const text = query.trim();
     if (!text || searching) return;
     const version = ++searchVersion.current;
@@ -108,7 +109,7 @@ export function App() {
     setSearchError("");
     setHits(undefined);
     try {
-      const results = await api.search(text, scope?.id);
+      const results = await api.search(text, scope?.id, mode);
       if (version === searchVersion.current) setHits(results);
     } catch (e) {
       if (version === searchVersion.current)
@@ -195,6 +196,27 @@ export function App() {
               </button>
             </form>
           </search>
+          <fieldset className="sensitivity" aria-label="Match sensitivity">
+            <span>Match sensitivity</span>
+            {(["broad", "balanced", "strict"] as const).map((mode) => (
+              <button
+                type="button"
+                key={mode}
+                disabled={searching}
+                aria-pressed={sensitivity === mode}
+                onClick={() => {
+                  if (mode === sensitivity) return;
+                  setSensitivity(mode);
+                  if (hits !== undefined) {
+                    if (query.trim()) void search(mode);
+                    else setHits(undefined);
+                  }
+                }}
+              >
+                {mode}
+              </button>
+            ))}
+          </fieldset>
           {scope && (
             <button
               className="scope"

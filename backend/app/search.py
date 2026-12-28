@@ -2,7 +2,7 @@
 
 import math
 import re
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID, uuid5
 
 from fastapi import APIRouter, Depends, Path, Request, Response
@@ -30,6 +30,11 @@ class SearchRequest(BaseModel):
     query: str = Field(min_length=1, max_length=512)
     limit: int = Field(default=10, strict=True, ge=1, le=50)
     video_id: UUID | None = None
+    sensitivity: Literal["broad", "balanced", "strict"] = "balanced"
+
+    def threshold(self, baseline: float) -> float:
+        delta = {"broad": -0.03, "balanced": 0.0, "strict": 0.03}[self.sensitivity]
+        return min(1.0, max(0.0, round(baseline + delta, 8)))
 
     @field_validator("query")
     @classmethod
@@ -66,7 +71,9 @@ class Payload(BaseModel):
     dimension: int
 
 
-def _candidates(request: Request, body: SearchRequest) -> tuple[int, list[models.ScoredPoint]]:
+def _candidates(
+    request: Request, body: SearchRequest, threshold: float
+) -> tuple[int, list[models.ScoredPoint]]:
     from .embeddings import EmbeddingError, get_clip_service
     from .frame_index import FrameIndex, IndexFailure
 
@@ -80,7 +87,7 @@ def _candidates(request: Request, body: SearchRequest) -> tuple[int, list[models
     try:
         index = FrameIndex(state.qdrant, state.settings, vector)
         return len(vector), index.search(
-            vector, video_id=body.video_id, limit=min(100, body.limit * 4)
+            vector, video_id=body.video_id, min_score=threshold, limit=min(100, body.limit * 4)
         )
     except IndexFailure:
         raise VideoError(
@@ -174,7 +181,8 @@ def search(body: SearchRequest, request: Request, db: Database) -> list[Match]:
     check_origin(request)
     settings = request.app.state.settings
     grouped: dict[UUID, list[tuple[int, Payload, float, UUID]]] = {}
-    dimension, hits = _candidates(request, body)
+    threshold = body.threshold(settings.search_min_score)
+    dimension, hits = _candidates(request, body, threshold)
     for hit in hits:
         try:
             payload = Payload.model_validate(hit.payload)
@@ -192,6 +200,7 @@ def search(body: SearchRequest, request: Request, db: Database) -> list[Match]:
             or payload.model != settings.clip_model
             or payload.dimension != dimension
             or not math.isfinite(hit.score)
+            or hit.score < threshold
         ):
             continue
         grouped.setdefault(uid, []).append((int(name[1]), payload, hit.score, point))

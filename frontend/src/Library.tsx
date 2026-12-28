@@ -28,10 +28,10 @@ function Preview({ src, time }: { src?: string; time: number }) {
 export function Results({ hits }: { hits: Match[] }) {
   if (!hits.length)
     return (
-      <div className="empty">
+      <div className="empty" role="status">
         <Icon name="search" />
-        <h3>No matching frames</h3>Try a different description or process a
-        video first.
+        <h3>No relevant moments found</h3>Try another description or check that
+        your video has finished processing.
       </div>
     );
   return (

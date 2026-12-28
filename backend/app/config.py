@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     storage_dir: Path = Path("storage")
     max_upload_mb: int = Field(default=500, gt=0)
     frame_interval_seconds: float = Field(default=2, gt=0, allow_inf_nan=False)
+    search_min_score: float = Field(default=0.23, ge=0, le=1, allow_inf_nan=False)
     clip_model: Literal["ViT-B/32"] = "ViT-B/32"
     clip_device: Literal["cuda:0", "cpu"] = "cuda:0"
     clip_batch_size: int = Field(default=4, ge=1, le=8)

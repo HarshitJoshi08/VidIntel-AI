@@ -29,6 +29,7 @@ class ProcessingTests(unittest.TestCase):
                 "qdrant_collection": self.name,
                 "frame_interval_seconds": 1,
                 "clip_batch_size": 2,
+                "search_min_score": 0.23,
             }
         )
         self.enterContext(patch("backend.app.main.load_settings", return_value=settings))
@@ -173,7 +174,7 @@ class ProcessingTests(unittest.TestCase):
 
     def test_search_completed_only(self):
         self.encoder.embed_images.side_effect = [
-            np.eye(2, dtype=np.float32),
+            np.array([[1, 0], [0.24, np.sqrt(1 - 0.24**2)]], dtype=np.float32),
             np.array([[-1, 0]], dtype=np.float32),
         ]
         self.assertEqual(self.api.post(self.process).status_code, 200)
@@ -181,7 +182,9 @@ class ProcessingTests(unittest.TestCase):
         result = self.api.post("/api/search", json=body)
         self.assertEqual(result.status_code, 200, result.text)
         rows = result.json()
-        self.assertEqual([row["timestamp_seconds"] for row in rows], [0, 1, 2])
+        self.assertEqual([row["timestamp_seconds"] for row in rows], [0, 1])
+        strict = self.api.post("/api/search", json={**body, "sensitivity": "strict"})
+        self.assertEqual([row["timestamp_seconds"] for row in strict.json()], [0])
         stream = self.api.get(rows[1]["playback_url"], headers={"Range": "bytes=0-31"})
         self.assertEqual(stream.status_code, 206)
         self.assertEqual(stream.content, self.original.read_bytes()[:32])

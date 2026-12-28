@@ -141,13 +141,26 @@ class FrameIndex:
         return ids
 
     def search(
-        self, query: np.ndarray, *, video_id: UUID | None = None, limit: int = 10
+        self,
+        query: np.ndarray,
+        *,
+        video_id: UUID | None = None,
+        limit: int = 10,
+        min_score: float | None = None,
     ) -> list[models.ScoredPoint]:
         """Return ranked payloads without returning stored vectors."""
         if type(limit) is not int or not 1 <= limit <= 100:
             raise ValueError("Search limit must be between 1 and 100.")
+        # Qdrant can apply a strict float32 comparison. Include the boundary
+        # in candidates and enforce the inclusive cutoff on returned scores.
+        threshold = None
+        if min_score is not None:
+            if not 0 <= min_score <= 1:
+                raise ValueError("Invalid minimum similarity.")
+            threshold = float(np.nextafter(np.float32(min_score), np.float32(-1)))
         with qdrant_operation("search"):
-            return self.client.query_points(
+            points = self.client.query_points(
+                score_threshold=threshold,
                 collection_name=self.name,
                 query=_vector(query, self.size),
                 query_filter=_scope(video_id) if video_id is not None else None,
@@ -155,6 +168,7 @@ class FrameIndex:
                 with_payload=True,
                 with_vectors=False,
             ).points
+        return points if min_score is None else [p for p in points if p.score >= min_score]
 
     def delete_video(self, video_id: UUID) -> None:
         """Delete only the requested video's points, including partial writes."""

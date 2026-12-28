@@ -1,5 +1,34 @@
 # VidIntel AI development status
 
+## Phase 14.1 · Search relevance · Windows regression passed
+
+The Windows regression script passed. The live API handled 84 searches
+across three videos with 22 indexed frames. Each of 28 queries ran once
+per mode with a video filter. Median latency was 78.10 ms and mean
+latency was 80.77 ms in this local run.
+
+| Mode | Minimum cosine similarity | Relevant queries with hits | Unrelated queries with no hits |
+|---|---:|---:|---:|
+| Broad | 0.20 | 13/13 | 9/15 |
+| Balanced (default) | 0.23 | 13/13 | 15/15 |
+| Strict | 0.26 | 11/13 | 15/15 |
+
+These queries also informed the cutoffs. The counts measure whether any
+frame matched each query. They do not measure individual frame accuracy
+or performance on unseen videos.
+
+### Known limitation
+
+A separate library-wide search for “red car” returned nine Balanced
+matches, including a solid red frame scoring 0.2644. Even Strict would
+keep that frame. Whole-frame similarity can associate a background color
+with a vehicle. An experimental comparison of object and color prompts
+removed all nine candidates on this sample. Phase 14.1 does not apply
+that rule. Testing genuine red cars and mixed-color scenes remains open.
+
+All 112 Linux backend tests passed. Ruff, Biome, TypeScript and the Vite
+production build passed. See the search section in setup.md for manual checks.
+
 ## Phase 14 · Upload progress and processing status · Windows upload and retry verified
 
 The frontend now distinguishes file transfer, server validation and processing.

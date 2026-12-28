@@ -461,3 +461,42 @@ dialog {
   box-sizing: border-box;
   max-height: 90dvh;
 }
+.sensitivity {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+  color: white;
+  font-size: 0.9rem;
+}
+.sensitivity span {
+  margin-right: 6px;
+}
+.hero .sensitivity button {
+  padding: 8px 12px;
+  color: white;
+  background: #19194788;
+  border: 1px solid #ffffff66;
+  text-transform: capitalize;
+}
+.hero .sensitivity button:hover {
+  border-color: white;
+}
+.hero .sensitivity button[aria-pressed="true"] {
+  background: white;
+  color: #4033be;
+}
+@media (max-width: 520px) {
+  .sensitivity span {
+    width: 100%;
+  }
+  .hero .sensitivity button {
+    padding: 9px 7px;
+    flex: 1;
+  }
+}

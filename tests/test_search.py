@@ -22,7 +22,9 @@ from backend.app.models import Video
 class SearchTests(unittest.TestCase):
     def setUp(self):
         root = Path(self.enterContext(TemporaryDirectory())).resolve()
-        settings = Settings(_env_file=None, postgres_password="unused", storage_dir=root)
+        settings = Settings(
+            _env_file=None, postgres_password="unused", storage_dir=root, search_min_score=0.23
+        )
         self.enterContext(patch("backend.app.main.load_settings", return_value=settings))
         self.enterContext(patch("backend.app.main.build_engine"))
         self.enterContext(patch("backend.app.main.build_qdrant_client"))
@@ -93,18 +95,47 @@ class SearchTests(unittest.TestCase):
             self.assertEqual(self.search(limit=limit).status_code, 422)
         self.encoder.embed_texts.assert_not_called()
 
+    def test_calibration_and_boundary(self):
+        self.index.search.return_value = [self.hit(0, 0.226), self.hit(1, 0.2155)]
+        self.assertEqual(self.search().json(), [])
+        self.db.scalars.assert_not_called()
+        self.assertEqual(self.index.search.call_args.kwargs["min_score"], 0.23)
+        self.index.search.return_value = [self.hit(0, 0.23), self.hit(1, 0.2356)]
+        self.assertEqual([r["score"] for r in self.search().json()], [0.2356, 0.23])
+
+    def test_sensitivity(self):
+        self.index.search.return_value = [self.hit(0, 0.226), self.hit(1, 0.2586)]
+        for mode, cutoff, count in [("broad", 0.20, 2), ("balanced", 0.23, 1), ("strict", 0.26, 0)]:
+            rows = self.search(video_id=str(self.uid), sensitivity=mode).json()
+            self.assertEqual(len(rows), count)
+            self.assertEqual(self.index.search.call_args.kwargs["min_score"], cutoff)
+            self.assertEqual(self.index.search.call_args.kwargs["video_id"], self.uid)
+
+    def test_invalid_sensitivity(self):
+        for value in ["unknown", None, False, 0.23]:
+            self.assertEqual(self.search(sensitivity=value).status_code, 422)
+        self.encoder.embed_texts.assert_not_called()
+
+    def test_custom_cutoff(self):
+        self.index.search.return_value = [self.hit(0, 0.28)]
+        with patch.object(
+            app.state, "settings", app.state.settings.model_copy(update={"search_min_score": 0.30})
+        ):
+            self.assertEqual(self.search().json(), [])
+            self.assertEqual(len(self.search(sensitivity="broad").json()), 1)
+
     def test_empty(self):
         self.index.search.return_value = []
         self.assertEqual(self.search().json(), [])
         self.db.scalars.assert_not_called()
 
     def test_ranking_and_thumbnail(self):
-        self.index.search.return_value = [self.hit(0, -0.1), self.hit(1, 0.5)]
+        self.index.search.return_value = [self.hit(0, 0.3), self.hit(1, 0.5)]
         response = self.search()
         self.assertEqual(response.status_code, 200, response.text)
         self.encoder.embed_texts.assert_called_once_with(["red car"])
         rows = response.json()
-        self.assertEqual([row["score"] for row in rows], [0.5, -0.1])
+        self.assertEqual([row["score"] for row in rows], [0.5, 0.3])
         self.assertEqual(rows[0]["frame_number"], 48)
         self.assertEqual(rows[0]["original_filename"], "clip.mp4")
         self.assertNotIn("frame_path", response.text)
@@ -117,7 +148,7 @@ class SearchTests(unittest.TestCase):
         self.assertEqual(self.search(limit=1).json(), rows[:1])
 
     def test_filtered(self):
-        self.index.search.return_value = [self.hit(1, 0.9, uuid4()), self.hit(0, 0.2)]
+        self.index.search.return_value = [self.hit(1, 0.9, uuid4()), self.hit(0, 0.28)]
         rows = self.search(video_id=str(self.uid)).json()
         self.assertEqual(self.index.search.call_args.kwargs["video_id"], self.uid)
         self.assertEqual([r["video_id"] for r in rows], [str(self.uid)])
@@ -132,10 +163,10 @@ class SearchTests(unittest.TestCase):
             self.hit(1, 0.6, dimension=32),
             self.hit(0, 0.5, model="other"),
             self.hit(1, 0.4, video_id=None),
-            self.hit(0, 0.1),
+            self.hit(0, 0.3),
         ]
         rows = self.search(limit=1).json()
-        self.assertEqual([row["score"] for row in rows], [0.1])
+        self.assertEqual([row["score"] for row in rows], [0.3])
         self.db.scalars.return_value = []
         self.assertEqual(self.search().json(), [])
         self.assertEqual(self.api.get(rows[0]["thumbnail_url"]).status_code, 404)

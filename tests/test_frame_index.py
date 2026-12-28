@@ -129,6 +129,7 @@ class IndexTests(unittest.TestCase):
             index.upsert(other, self.frames[:1], -self.vectors[:1])
             self.assertEqual(index.search(self.vectors[2], limit=1)[0].id, ids[2])
             self.assertEqual(len(index.search(self.vectors[0], video_id=other)), 1)
+            self.assertEqual(index.search(self.vectors[0], video_id=other, min_score=0.23), [])
             index.prune(self.video, ids[:1])
             self.assertEqual(len(index.search(self.vectors[0])), 2)
             index.delete_video(other)
