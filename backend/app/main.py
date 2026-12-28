@@ -49,8 +49,9 @@ class FrontendCORS:
         cors = CORSMiddleware(
             self.app,
             allow_origins=[origin],
-            allow_methods=["GET", "POST"],
-            expose_headers=["X-Request-ID"],
+            allow_methods=["GET", "HEAD", "POST"],
+            allow_headers=["Range", "If-Range"],
+            expose_headers=["X-Request-ID", "Accept-Ranges", "Content-Range", "ETag"],
         )
         await cors(scope, receive, send)
 

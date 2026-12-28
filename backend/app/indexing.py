@@ -24,7 +24,7 @@ class ImageEncoder(Protocol):
 
 
 def _file(path: Path) -> Path:
-    if path.resolve() != path or not path.is_file():
+    if path.resolve() != path or not path.is_file() or path.stat().st_nlink != 1:
         raise PreviewFailure("Missing or unsafe extraction file. Check the thumbnail directory.")
     return path
 

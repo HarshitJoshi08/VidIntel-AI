@@ -1,5 +1,40 @@
 # VidIntel AI development status
 
+## Phase 12 · Media playback · Windows verification complete
+
+[Playback guide and browser check](setup.md#media-playback). The API serves
+registered originals with GET, HEAD and HTTP byte ranges. Search hits include
+a playback URL with a time fragment. Thumbnail and manifest validation now
+also rejects multiply linked files. No new dependencies or migrations.
+
+Cloud verification passed 105 tests (93 default, one upload, three
+persistence, three service and five processing). Ruff passed for 46 files.
+Alembic reported 0002_videos at head with no pending schema changes.
+
+With disposable PostgreSQL and Qdrant services, FFmpeg and controlled
+encoder outputs, headless Chromium 156 loaded a JPEG from each search
+result selected for testing. Both H.264 MP4 and VP8 WebM opened at 2.0 s
+and advanced beyond 2.3 s during playback. Each generated clip was five
+seconds long. This test covered media delivery and seeking. Windows verification covered H.264 MP4.
+
+### Windows verification
+
+A six-second H.264 MP4 with red, green and blue scenes produced matching
+thumbnails and playback URLs at 0, 2 and 4 seconds. All three color queries
+ranked the expected scene first. The developer confirmed browser playback
+and seeking. Codec support still depends on the browser and operating system.
+
+The live API returned the original MP4 with a matching SHA256 digest.
+Four byte ranges returned HTTP 206 with exact byte matches. Malformed
+and unsatisfiable ranges returned 400 and 416 respectively. Checks for
+unknown records, invalid identifiers, filename access, disallowed origins
+and response headers passed. Keep the unauthenticated API on loopback.
+
+Windows ran 105 tests with 103 passing, two skipped and zero failures.
+Dependency checks, Ruff lint and formatting across 46 files, and Git
+whitespace checks passed. Alembic reported 0002_videos at head with no
+pending changes. Qdrant remained reachable with one collection.
+
 ## Phase 11 · Semantic video search · Windows verification complete
 
 The [search API guide](setup.md#semantic-video-search) covers ranked text

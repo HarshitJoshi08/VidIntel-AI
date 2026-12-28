@@ -109,6 +109,8 @@ class SearchTests(unittest.TestCase):
         self.assertEqual(rows[0]["original_filename"], "clip.mp4")
         self.assertNotIn("frame_path", response.text)
         self.assertNotIn(str(self.folder), response.text)
+        self.assertEqual(rows[0]["playback_url"], f"/api/videos/{self.uid}/stream#t=2")
+        self.assertEqual(rows[1]["playback_url"], f"/api/videos/{self.uid}/stream#t=0")
         image = self.api.get(rows[0]["thumbnail_url"])
         self.assertEqual(image.headers["content-type"], "image/jpeg")
         self.assertEqual(image.content, (self.folder / "frame_000001.jpg").read_bytes())
@@ -159,3 +161,11 @@ class SearchTests(unittest.TestCase):
         result = self.search()
         self.assertEqual(result.status_code, 503)
         self.assertNotIn("private", result.text)
+
+    def test_linked_thumbnail_and_manifest(self):
+        url = f"/api/videos/{self.uid}/thumbnails/0"
+        for name in ["frame_000000.jpg", "manifest.json"]:
+            link = self.folder.parent / "other"
+            link.hardlink_to(self.folder / name)
+            self.assertEqual(self.api.get(url).status_code, 404)
+            link.unlink()

@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from .config import Settings
 from .database import get_session
+from .media import playback_url
 from .models import Video
 from .uploads import VideoError, check_origin
 
@@ -45,6 +46,7 @@ class Match(BaseModel):
     frame_number: int
     timestamp_seconds: float
     thumbnail_url: str
+    playback_url: str
     score: float = Field(description="Cosine similarity. Higher scores rank first.")
     original_filename: str
     duration_ms: int
@@ -116,7 +118,12 @@ def _previews(
         frame = data.frames[sample]
         path = folder / frame.filename
         try:
-            if path.resolve() != path or not path.is_file() or path.stat().st_size > 512_000:
+            if (
+                path.resolve() != path
+                or not path.is_file()
+                or path.stat().st_nlink != 1
+                or path.stat().st_size > 512_000
+            ):
                 continue
             with path.open("rb") as stream:
                 image = stream.read(512_001)
@@ -148,6 +155,7 @@ def _previews(
                             "frame_number": 48,
                             "timestamp_seconds": 2.0,
                             "thumbnail_url": "/api/videos/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/thumbnails/1",
+                            "playback_url": "/api/videos/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/stream#t=2",
                             "score": 0.31,
                             "original_filename": "street.mp4",
                             "duration_ms": 5000,
@@ -206,6 +214,7 @@ def search(body: SearchRequest, request: Request, db: Database) -> list[Match]:
                     timestamp_seconds=payload.timestamp_seconds,
                     frame_number=payload.frame_number,
                     thumbnail_url=f"/api/videos/{uid}/thumbnails/{sample}",
+                    playback_url=playback_url(uid, payload.timestamp_seconds),
                     original_filename=video.original_filename,
                     duration_ms=video.duration_ms,
                     width=video.width,
@@ -224,6 +233,7 @@ def thumbnail(
     video_id: UUID, sample: Annotated[int, Path(ge=0, le=9999)], request: Request, db: Database
 ) -> Response:
     """Serve one manifest-listed JPEG by zero-based sample ordinal."""
+    check_origin(request)
     video = _completed(db, {video_id}).get(video_id)
     if video is not None:
         preview = _previews(request.app.state.settings, video, {sample}, include_image=True).get(

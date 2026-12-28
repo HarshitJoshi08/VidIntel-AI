@@ -7,12 +7,14 @@ from qdrant_client.http.exceptions import ApiException
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
+from .media import router as media_router
 from .search import router as search_router
 from .videos import router as videos_router
 
 router = APIRouter(prefix="/api")
 router.include_router(videos_router)
 router.include_router(search_router)
+router.include_router(media_router)
 
 
 @router.get("/health")

@@ -993,6 +993,7 @@ Example 200 response with illustrative values
     "frame_number": 48,
     "timestamp_seconds": 2.0,
     "thumbnail_url": "/api/videos/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/thumbnails/1",
+    "playback_url": "/api/videos/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/stream#t=2",
     "score": 0.31,
     "original_filename": "street.mp4",
     "duration_ms": 5000,
@@ -1056,3 +1057,104 @@ and 4 seconds in similarity order. Run the mocked tests with
 `python -m unittest discover -s tests -p test_search.py -v`. The opt-in
 `processing_api.py` suite also checks HTTP search against real Qdrant
 and PostgreSQL with controlled encoder outputs.
+
+## Media playback
+
+Search returns two relative URLs for each match. Resolve them against the
+API origin. The thumbnail URL identifies a zero-based sample. The
+`playback_url` identifies the original video and supplies the matching
+time in decimal seconds, for example `/api/videos/{uuid}/stream#t=2.5`.
+The browser handles the fragment locally. A byte offset cannot be derived
+directly from a time or a frame number.
+
+### Browser integration
+
+Use the returned URLs directly. For an HTML video element with native
+controls, this example also seeks explicitly if the browser ignores the
+fragment. Use the current result when the user selects a match.
+
+```js
+function openMatch(player, hit, apiOrigin) {
+  player.pause()
+  player.controls = true
+  player.preload = "auto"
+  player.poster = new URL(hit.thumbnail_url, apiOrigin).href
+  player.onloadedmetadata = () => {
+    const time = hit.timestamp_seconds
+    if (Number.isFinite(time) && time >= 0 && time < player.duration) {
+      player.currentTime = time
+    }
+  }
+  player.src = new URL(hit.playback_url, apiOrigin).href
+  player.load()
+}
+```
+
+Callers building a stream URL from a video record should use
+`/api/videos/${encodeURIComponent(video.id)}/stream` as the path in a
+JavaScript template literal. Filenames never enter the route. Render the
+original display name as plain text. A user gesture may be required to play.
+Seeking is approximate and depends on container timestamps, keyframes and
+browser decoding. Videos with nonzero video start offsets or delayed tracks
+can differ from sampled times relative to the first decoded video frame.
+
+### HTTP and storage rules
+
+- GET and HEAD `/api/videos/{video_id}/stream` allow any registered upload,
+  including queued videos. The original exists independently of indexing.
+  Search and thumbnail access still require a completed video.
+- The service looks up the UUID in PostgreSQL, verifies the generated
+  storage path, MIME type and byte count, then releases the database
+  session before streaming. Only original.mp4 and original.webm under the
+  matching UUID folder qualify. No user-supplied path is accepted.
+- Starlette serves video/mp4 or video/webm inline with Accept-Ranges set
+  to bytes. Expect 200 for a full file, 206 and Content-Range for a
+  satisfiable range, 416 for an out-of-bounds start and 400 for malformed
+  range syntax. A stale If-Range validator requests the full file.
+- Unknown, missing or inconsistent originals return 404. Invalid UUIDs
+  return 422. A disallowed Origin returns 403. The frontend origin can
+  send Range and If-Range and read Content-Range, Accept-Ranges and ETag.
+- Originals, manifests and previews must be regular files with canonical
+  paths and a single hard link. Keep storage private, immutable and writable
+  only by the trusted application user. These checks assume no concurrent
+  local replacement of files or directories. There is no authentication.
+  Keep the server on loopback. Anyone with local access and a known UUID
+  can request that video.
+- The server streams original bytes without transcoding. H.264 with
+  yuv420p in MP4 is a useful first choice. VP8 WebM also works in many
+  browsers. Codec availability varies by browser, OS and audio format.
+  The Phase 10 FFmpeg mpeg4 fixture uses MPEG-4 Part 2 and can fail in
+  browsers even when the server returns 206. Use the fixture below.
+
+### Windows browser checkpoint
+
+Run the API with the cached CLIP model as in the Phase 10 guide. In a
+second PowerShell window run the following from the project root. This
+creates a fresh persistent upload. Use the default two-second interval.
+
+```powershell
+$base = "http://127.0.0.1:8000"
+$file = Join-Path $env:TEMP ("playback-" + [guid]::NewGuid() + ".mp4")
+ffmpeg -v error -f lavfi -i "testsrc2=size=640x360:rate=24:duration=5" -c:v libx264 -pix_fmt yuv420p -g 24 -movflags +faststart "$file"
+if ($LASTEXITCODE) { throw "Fixture generation failed" }
+$upload = curl.exe -fsS -F "file=@$file;type=video/mp4" "$base/api/videos" | ConvertFrom-Json
+if ($LASTEXITCODE -or !$upload.id) { throw "Upload failed" }
+$id = $upload.id
+$row = Invoke-RestMethod -Method Post -Uri "$base/api/videos/$id/process" -TimeoutSec 900 -ErrorAction Stop
+if ($row.status -ne "completed") { throw "Processing failed" }
+$body = @{query="a colorful television test pattern"; limit=3; video_id=$id} | ConvertTo-Json
+$hits = Invoke-RestMethod -Method Post -Uri "$base/api/search" -ContentType "application/json" -Body $body -ErrorAction Stop
+$hit = $hits | Where-Object timestamp_seconds -eq 2 | Select-Object -First 1
+if ($hit.playback_url -ne "/api/videos/$id/stream#t=2" -or $hit.thumbnail_url -ne "/api/videos/$id/thumbnails/1") { throw "Unexpected match" }
+curl.exe -fsS -D - -o NUL -H "Range: bytes=0-31" "$base/api/videos/$id/stream"
+if ($LASTEXITCODE) { throw "Range check failed" }
+Start-Process "$base$($hit.thumbnail_url)"
+Start-Process "$base$($hit.playback_url)"
+```
+
+Expect HTTP 206, a 32-byte response and a Content-Range beginning with
+bytes 0-31/. Check the second thumbnail and the video near two seconds.
+Press Play if paused, then drag the timeline forward and backward. Use
+the browser console or network panel to distinguish a decoder failure
+from a missing file. Run the focused HTTP tests with
+`python -m unittest discover -s tests -p test_media.py -v`.

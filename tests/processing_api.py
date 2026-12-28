@@ -182,6 +182,9 @@ class ProcessingTests(unittest.TestCase):
         self.assertEqual(result.status_code, 200, result.text)
         rows = result.json()
         self.assertEqual([row["timestamp_seconds"] for row in rows], [0, 1, 2])
+        stream = self.api.get(rows[1]["playback_url"], headers={"Range": "bytes=0-31"})
+        self.assertEqual(stream.status_code, 206)
+        self.assertEqual(stream.content, self.original.read_bytes()[:32])
         url = rows[0]["thumbnail_url"]
         self.assertEqual(self.api.get(url).content, (self.folder / "frame_000000.jpg").read_bytes())
         self.assertEqual(
