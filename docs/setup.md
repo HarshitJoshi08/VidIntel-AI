@@ -1,5 +1,7 @@
 # VidIntel AI — Windows Development Setup
 
+See [Library inspection, backup and recovery](recovery.md) before changing local data.
+
 ## 1. Validated environment
 
 The initial development environment was tested with:

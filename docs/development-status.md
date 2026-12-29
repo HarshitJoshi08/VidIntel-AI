@@ -1,5 +1,39 @@
 # VidIntel AI development status
 
+## Phase 18.1 · Library consistency and recovery
+
+[Recovery guide](recovery.md) and read-only checker
+(`python -m scripts.check_library`). The checker reports original file hashes,
+manifest and preview availability, PostgreSQL status and Qdrant point counts,
+IDs and payload consistency. Stop writers during inspection.
+
+### Windows verification · 30 December 2026
+
+- Windows backend regression ran 131 tests. 129 passed and two symlink
+  tests skipped for OS permissions. All seven new tests passed. Ruff checks
+  passed. The library report matched before and after regression.
+- A cold backup covered the PostgreSQL 17.12 and Qdrant 1.15.5 volumes and
+  application storage. The initial checksum command tried to read its own
+  output. Independent SHA256 checks confirmed all three archives and the
+  source report against the four manifest entries. The guide now hashes
+  explicit inputs before opening the CSV.
+- A separate drill used new volumes, a separate storage directory and
+  dynamic loopback ports with the original services running. The restored
+  checker report matched the source across seven videos and 37 points.
+- FastAPI TestClient with pretrained CLIP ViT-B/32 on CUDA and Balanced
+  sensitivity searched the restored outdoors.mp4. The photographer query
+  returned one result at 6 s. Grass returned five with the first at 4 s.
+  The swimming dog query returned none. Both top hits served thumbnails,
+  linked to the expected timestamp and streamed the original SHA256-matched
+  MP4. Browser seeking was outside this drill.
+- The drill stopped its containers and retained its private copies. The
+  original library report still matched. Keep private archives, reports,
+  credentials and machine-specific drill scripts outside Git.
+
+Linux regression passed 131 tests. The isolated Linux recovery check used
+a deterministic color encoder and a three-frame fixture index. Only the
+Windows drill above verified pretrained search on the restored collection.
+
 ## Phase 17 · Test coverage and retrieval evaluation
 
 Linux passed 124 backend tests and one Chromium test. Windows passed the
