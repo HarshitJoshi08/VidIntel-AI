@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from backend.app.config import load_settings
 from backend.app.database import build_engine
 from backend.app.extraction import ExtractionError, extract_frames
+from backend.app.limits import VideoError
 from backend.app.models import Video
 
 
@@ -34,7 +35,7 @@ def main() -> None:
         parser.error("Video not found.")
     try:
         result = extract_frames(settings, args.video_id, *row)
-    except ExtractionError as exc:
+    except (ExtractionError, VideoError) as exc:
         parser.error(str(exc))
     print(
         f"{result.frame_count} decoded, {len(result.frames)} previews. "

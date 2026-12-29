@@ -1,5 +1,53 @@
 # VidIntel AI development status
 
+## Phase 18.2 · Processing limits
+
+See [setup](setup.md#phase-182--local-processing-limits) for defaults and
+deadline semantics. Linux verification on an isolated development stack
+passed 125 standard tests and 14 opt-in backend tests. Processing API tests
+use a test encoder. Ruff, Biome, TypeScript, Vite and the intercepted Chromium
+UI check passed. A separate stalled child process stopped in 1.007 s with
+a one-second budget. The stage was empty and real FFmpeg retry returned
+samples at 0, 2 and 4 seconds.
+
+### Windows verification
+
+Of 139 backend tests, 137 passed and two symlink checks skipped for lack of
+permission. Ruff, frontend lint, production build and the Playwright UI test
+with intercepted responses passed. An isolated drill rejected excess duration
+and resolution (422) and insufficient disk space (507) without upload residue.
+A deliberately stalled child triggered a 503 after 2.069 s on a 2 s budget.
+The record showed failure, the child stopped, staging cleared and the original
+survived. Retry with FFmpeg and a test encoder produced six frames and six
+points. Repeating the completed request kept both counts at six.
+
+### Windows CUDA comparison
+
+Three fresh processes ran scripts.evaluate with pretrained ViT-B/32 on an
+RTX 3050 Laptop GPU (6 GB), PyTorch 2.11.0+cu128, interval 2 s and batch 4.
+Each run sampled 12 frames across outdoors.mp4 and studio.mp4. All reproduced
+the baseline first relevant ranks. Hit@1, Hit@5 and Hit@10 each remained
+7/9 (77.78%). Rocket and cat remained misses. Neither negative returned hits.
+The original library report remained unchanged (7 videos, 37 points).
+
+| Metric | baseline-phase17 (one run) | Phase 18.2 (three runs) |
+| --- | ---: | ---: |
+| Model and first text (ms) | 3322.745 | 3348.637 |
+| Outdoors processing (ms) | 927.870 | 801.856 |
+| Studio processing (ms) | 436.948 | 393.077 |
+| Search mean (ms) | 66.329 | 71.363 |
+| Search median (ms) | 65.962 | 66.365 |
+| Search p95 (ms) | 107.239 | 133.375 |
+| Processing peak allocation (MiB) | 371.22 | 371.22 |
+| Search peak allocation (MiB) | 362.41 | 362.41 |
+
+Phase 18.2 uses median startup and processing times and maximum PyTorch
+allocations. Search statistics pool warmed TestClient requests (33 baseline,
+99 current, three repeats of 11 queries per run). Per-run p95 values were
+133.375, 117.707 and 134.059 ms. All exceeded the single baseline p95.
+Repeat both versions under matched conditions before attributing timing
+differences to the changes.
+
 ## Phase 18.1 · Library consistency and recovery
 
 [Recovery guide](recovery.md) and read-only checker

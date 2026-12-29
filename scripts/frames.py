@@ -12,6 +12,7 @@ from backend.app.config import Settings, load_settings
 from backend.app.extraction import Frame
 from backend.app.frame_index import FrameIndex, IndexFailure, qdrant_operation
 from backend.app.indexing import index_video
+from backend.app.limits import VideoError
 from backend.app.qdrant import build_qdrant_client
 
 
@@ -114,7 +115,7 @@ def main() -> None:
                         [dict(id=h.id, score=h.score, payload=h.payload) for h in hits], indent=2
                     )
                 )
-    except (IndexFailure, EmbeddingError) as exc:
+    except (IndexFailure, EmbeddingError, VideoError) as exc:
         parser.error(str(exc))
     except (ValueError, EOFError):
         parser.error("Check settings, nonblank CLIP text, vector dimensions and limit (1-100).")

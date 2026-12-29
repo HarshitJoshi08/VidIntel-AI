@@ -32,6 +32,10 @@ class Settings(BaseSettings):
     qdrant_collection: str = Field(default="vidintel_frames", pattern=r"^[a-zA-Z0-9_-]{1,64}$")
 
     storage_dir: Path = Path("storage")
+    max_video_seconds: int = Field(default=20_000, ge=1, le=604_800)
+    max_video_pixels: int = Field(default=33_177_600, ge=1, le=33_177_600)
+    min_free_disk_mb: int = Field(default=256, ge=1, le=1_000_000)
+    processing_timeout_seconds: int = Field(default=900, ge=1, le=86_400)
     max_upload_mb: int = Field(default=500, gt=0)
     frame_interval_seconds: float = Field(
         default=2, ge=MIN_INTERVAL_SECONDS, le=MAX_INTERVAL_SECONDS, allow_inf_nan=False

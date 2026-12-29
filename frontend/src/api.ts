@@ -25,6 +25,25 @@ const base = (
 export const media = (path: string) =>
   path.startsWith("/api/videos/") ? base + path : undefined;
 
+export function resourceMessage(code: string): string {
+  switch (code) {
+    case "duration_limit":
+      return "The video exceeds the duration limit. Try a shorter clip.";
+    case "resolution_limit":
+      return "The video exceeds the pixel limit. Try a lower resolution.";
+    case "processing_timeout":
+      return "Processing timed out. Try a shorter clip or retry when the computer is idle.";
+    case "probe_timeout":
+      return "Video inspection timed out. Check the file and try again.";
+    case "insufficient_disk_space":
+      return "Free space on the storage and temporary drives, then retry.";
+    case "storage_unavailable":
+      return "Check the storage drive and folder permissions, then retry.";
+    default:
+      return code;
+  }
+}
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const response = await fetch(`${base}/api/${path}`, options).catch(() => {
     throw new Error(
@@ -35,7 +54,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     const data = await response.json().catch(() => null);
     throw new Error(
       typeof data?.detail === "string"
-        ? data.detail
+        ? resourceMessage(data.detail)
         : response.status === 422
           ? "Check your input and try again."
           : `Request failed (HTTP ${response.status}). Try again.`,
@@ -87,7 +106,7 @@ export const api = {
           reject(
             new Error(
               typeof data?.detail === "string"
-                ? data.detail
+                ? resourceMessage(data.detail)
                 : `Upload could not be confirmed (HTTP ${xhr.status}). Refresh before retrying.`,
             ),
           );

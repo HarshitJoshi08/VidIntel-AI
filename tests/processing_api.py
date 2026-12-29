@@ -90,6 +90,26 @@ class ProcessingTests(unittest.TestCase):
     def points(self):
         return self.client.scroll(self.name, limit=10, with_payload=True)[0]
 
+    def test_deadline_after_encoding_stops_write_and_allows_retry(self):
+        def encode(images):
+            clock.return_value = 1000000
+            return np.eye(2, dtype=np.float32)[: len(images)]
+
+        self.encoder.embed_images.side_effect = encode
+        with patch("backend.app.limits.monotonic", return_value=0) as clock:
+            result = self.api.post(self.process)
+        self.assertEqual(result.status_code, 503, result.text)
+        self.assertEqual(self.record()["status"], "failed")
+        self.assertEqual(self.record()["error_code"], "processing_timeout")
+        self.assertEqual(self.points(), [])
+        self.assertTrue(self.original.is_file())
+        self.encoder.embed_images.side_effect = lambda images: np.eye(2, dtype=np.float32)[
+            : len(images)
+        ]
+        self.assertEqual(self.api.post(self.process).status_code, 200)
+        self.assertEqual(len(self.points()), 3)
+        self.assertIsNone(self.record()["error_code"])
+
     def test_retry_after_partial_batch(self):
         self.encoder.embed_images.side_effect = [
             np.eye(2, dtype=np.float32),

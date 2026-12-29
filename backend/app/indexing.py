@@ -12,6 +12,7 @@ from pydantic import TypeAdapter, ValidationError
 from .config import Settings
 from .extraction import MAX_SAMPLES, Extraction
 from .frame_index import FrameIndex, IndexFailure
+from .limits import Budget
 from .models import Video
 
 
@@ -73,17 +74,21 @@ def index_video(
     encoder: ImageEncoder,
     *,
     expected: Video | None = None,
+    budget: Budget | None = None,
 ) -> int:
     """Upsert first. An interrupted run can be replayed without changing IDs."""
     if not isinstance(video_id, UUID):
         raise ValueError("A video UUID is required.")
     folder = settings.thumbnails_dir / str(video_id)
+    budget = budget or Budget(settings)
+    budget.remaining()
     ids: list[str] = []
     try:
         data = load_manifest(folder, video_id, expected=expected)
         frames = data.frames
         step = settings.clip_batch_size
         for start in range(0, len(frames), step):
+            budget.remaining()
             batch = frames[start : start + step]
             with ExitStack() as stack:
                 images = []
@@ -94,11 +99,15 @@ def index_video(
                     if max(image.size) > 320:
                         raise PreviewFailure("Unexpected thumbnail dimensions.")
                     images.append(image)
+                budget.remaining()
                 vectors = encoder.embed_images(images)
+            budget.remaining()
             ids.extend(index.upsert(video_id, batch, vectors))
     except (OSError, Image.DecompressionBombError):
         raise PreviewFailure(
             "Cannot read extracted frames. Check the manifest and JPEG files."
         ) from None
+    budget.remaining()
     index.prune(video_id, ids)
+    budget.remaining()
     return len(ids)

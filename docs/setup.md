@@ -1250,3 +1250,53 @@ Press Play if paused, then drag the timeline forward and backward. Use
 the browser console or network panel to distinguish a decoder failure
 from a missing file. Run the focused HTTP tests with
 `python -m unittest discover -s tests -p test_media.py -v`.
+
+## Phase 18.2 · Local processing limits
+
+These optional environment settings take effect on API restart. Existing
+.env files can omit them. Existing completed records remain untouched.
+
+| Setting | Default | Accepted integer range | Scope |
+|---|---:|---:|---|
+| MAX_VIDEO_SECONDS | 20000 | 1–604800 | Metadata at upload and processing, plus decoded timestamps |
+| MAX_VIDEO_PIXELS | 33177600 | 1–33177600 | Width times height and FFmpeg decoder ceiling |
+| MIN_FREE_DISK_MB | 256 | 1–1000000 | Free space reserve in decimal MB |
+| PROCESSING_TIMEOUT_SECONDS | 900 | 1–86400 | Shared processing deadline |
+
+The time default reuses the previous decode ceiling. The duration default
+corresponds to 10,000 two-second intervals. The independent 10,000-sample
+cap still applies at every interval. The pixel maximum preserves the existing
+decoder ceiling. The disk reserve is an operational default, not a measured
+optimum. The existing upload limit still applies independently.
+
+- Metadata duration is rounded to milliseconds. Decoded frame timestamps
+  must fall in the half-open interval from zero to the configured duration.
+  HTTP 422 duration_limit or resolution_limit calls for a shorter or smaller
+  file. A policy change can affect previously queued videos.
+- The upload stream checks the temporary drive per chunk. Original storage
+  must fit the file plus reserve before copying. Extraction checks its output
+  drive before staging, on sampled frame events and before publication.
+  HTTP 507 insufficient_disk_space means free space and retry. HTTP 503
+  storage_unavailable means check access. Concurrent writes can still
+  consume space between checks. This does not reserve space for Docker
+  volumes or enforce OS-level disk, memory or GPU quotas.
+- Upload inspection has its own 20-second timeout (503 probe_timeout).
+  After the processing claim, one monotonic deadline covers probing,
+  FFmpeg, MP4 count verification, preview validation, model preparation,
+  encoding and vector writes. Each subprocess receives only remaining time,
+  capped at 20 seconds for the initial probe. FFmpeg is killed on expiry.
+  The budget is cooperative around library calls. In-flight CLIP, filesystem
+  and database calls can finish after expiry. Lock acquisition, upload and
+  final SQL bookkeeping are outside this budget. Separate CLI extraction
+  and indexing invocations have independent budgets.
+- HTTP 503 processing_timeout marks processing failed when PostgreSQL is
+  available. Retry after correcting the cause. Staging is removed on normal
+  exceptions. Published previews and partial points can survive for replay.
+  Search filters unfinished records. Do not manually change status or
+  delete source data. See [recovery](recovery.md) after abrupt shutdowns.
+
+For verification run the standard unittest suite and processing_api.py
+with the isolated fixtures described above. test_limits.py checks shared
+time and disk boundaries. test_extraction.py checks decoder cleanup.
+processing_api.py simulates expiry after encoding and verifies a successful
+retry without extra points. Build the frontend before tests/ui_states.py.

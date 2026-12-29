@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { EmptyArt, Icon } from "./Art";
-import { type Match, media, type Video } from "./api";
+import { type Match, media, resourceMessage, type Video } from "./api";
 
 function clock(seconds: number) {
   const s = Math.floor(seconds);
@@ -149,7 +149,9 @@ export function Library({ videos, busy, process, upload, filter }: Props) {
                   {v.processed_frame_count} frames
                 </small>
                 {v.error_code && (
-                  <small className="error">{v.error_code}</small>
+                  <small className="error">
+                    {resourceMessage(v.error_code)}
+                  </small>
                 )}
               </div>
               <div className="actions">

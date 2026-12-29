@@ -16,9 +16,9 @@ import cv2
 import numpy as np
 
 from .config import MAX_INTERVAL_SECONDS, MIN_INTERVAL_SECONDS, Settings
+from .limits import Budget, VideoError, check_media, require_space
 
 MAX_SAMPLES = 10_000
-TIMEOUT_SECONDS = 900
 PTS = re.compile(rb"^\[showinfo@(source|sample).*?\bn:\s*\d+\s+pts:\s*(\S+)")
 
 
@@ -54,7 +54,9 @@ def _input_options(path: Path) -> list[str]:
     ]
 
 
-def _probe(path: Path) -> tuple[float, float | None, int, int, int | None]:
+def _probe(
+    path: Path, budget: Budget | None = None
+) -> tuple[float, float | None, int, int, int | None]:
     """Read coded dimensions and optional hints. Count frames during decoding."""
     try:
         result = subprocess.run(
@@ -75,7 +77,7 @@ def _probe(path: Path) -> tuple[float, float | None, int, int, int | None]:
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             check=True,
-            timeout=20,
+            timeout=min(20, budget.remaining()) if budget else 20,
         )
         data = json.loads(result.stdout)
         stream = data["streams"][0]
@@ -97,11 +99,15 @@ def _probe(path: Path) -> tuple[float, float | None, int, int, int | None]:
             height,
             int(count) if count.isdecimal() else None,
         )
+    except subprocess.TimeoutExpired:
+        if budget:
+            budget.remaining()
+        raise VideoError(503, "probe_timeout") from None
     except (subprocess.SubprocessError, ValueError, TypeError, KeyError, IndexError, OverflowError):
         raise ExtractionError("unreadable_metadata") from None
 
 
-def _confirm_mp4_count(path: Path, declared: int, decoded: int) -> bool:
+def _confirm_mp4_count(path: Path, declared: int, decoded: int, budget: Budget) -> bool:
     """Verify presentation frames and stored samples separately on mismatch."""
 
     def counts(*options: str) -> dict:
@@ -125,7 +131,7 @@ def _confirm_mp4_count(path: Path, declared: int, decoded: int) -> bool:
                 stdout=subprocess.PIPE,
                 stderr=errors,
                 check=True,
-                timeout=TIMEOUT_SECONDS,
+                timeout=budget.remaining(),
             )
             if errors.tell():
                 return {}
@@ -142,11 +148,13 @@ def _confirm_mp4_count(path: Path, declared: int, decoded: int) -> bool:
         # An edit list can also hide packets from the default demuxer.
         raw = counts("-ignore_editlist", "1", "-count_packets")
         return raw.get("nb_read_packets") == str(declared)
+    except subprocess.TimeoutExpired:
+        raise VideoError(503, "processing_timeout") from None
     except (subprocess.SubprocessError, ValueError, KeyError, IndexError, TypeError):
         return False
 
 
-def _decode(path: Path, stage: Path, step: int) -> tuple[int, tuple[Frame, ...]]:
+def _decode(path: Path, stage: Path, step: int, budget: Budget) -> tuple[int, tuple[Frame, ...]]:
     """Read frame timing incrementally. FFmpeg writes only selected JPEGs."""
     filters = (
         "settb=AVTB,setpts=PTS-STARTPTS,showinfo@source=checksum=0,"
@@ -166,7 +174,7 @@ def _decode(path: Path, stage: Path, step: int) -> tuple[int, tuple[Frame, ...]]
         "-threads",
         "2",
         "-max_pixels",
-        "33177600",
+        str(budget.settings.max_video_pixels),
         "-filter_threads",
         "1",
         *_input_options(path),
@@ -188,6 +196,7 @@ def _decode(path: Path, stage: Path, step: int) -> tuple[int, tuple[Frame, ...]]
     ]
     frames: list[Frame] = []
     count, previous = 0, -1
+    budget.remaining()
     with subprocess.Popen(
         command,
         cwd=stage,
@@ -195,9 +204,10 @@ def _decode(path: Path, stage: Path, step: int) -> tuple[int, tuple[Frame, ...]]
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
     ) as process:
-        timer = Timer(TIMEOUT_SECONDS, process.kill)
-        timer.start()
+        timer = None
         try:
+            timer = Timer(budget.remaining(), process.kill)
+            timer.start()
             assert process.stderr is not None
             for line in process.stderr:
                 if b"File ended prematurely" in line:
@@ -205,25 +215,32 @@ def _decode(path: Path, stage: Path, step: int) -> tuple[int, tuple[Frame, ...]]
                 match = PTS.search(line)
                 if not match:
                     continue
+                budget.remaining()
                 kind, raw = match.groups()
                 if not raw.isdigit():
                     raise ExtractionError("invalid_timestamp")
                 pts = int(raw)
+                if pts >= budget.settings.max_video_seconds * 1_000_000:
+                    raise VideoError(422, "duration_limit")
                 if kind == b"source":
                     if pts < previous:
                         raise ExtractionError("invalid_timestamp")
                     previous = pts
                     count += 1
                 else:
+                    require_space(budget.settings, stage)
                     if len(frames) >= MAX_SAMPLES:
                         raise ExtractionError("sample_limit")
                     if pts != previous or (frames and pts / 1e6 <= frames[-1].timestamp_seconds):
                         raise ExtractionError("invalid_timestamp")
                     frames.append(Frame(count - 1, pts / 1e6, f"frame_{len(frames):06d}.jpg"))
-            if process.wait() != 0:
+            status = process.wait()
+            budget.remaining()
+            if status != 0:
                 raise ExtractionError("decode_failed")
         finally:
-            timer.cancel()
+            if timer is not None:
+                timer.cancel()
             if process.poll() is None:
                 process.kill()
     if not frames or not count:
@@ -238,6 +255,7 @@ def extract_frames(
     interval_seconds: float,
     *,
     expected_bytes: int | None = None,
+    budget: Budget | None = None,
 ) -> Extraction:
     """Publish a complete preview directory once. Never overwrite a previous run."""
     if not isinstance(video_id, UUID) or storage_path not in {
@@ -250,6 +268,7 @@ def extract_frames(
         or not MIN_INTERVAL_SECONDS <= interval_seconds <= MAX_INTERVAL_SECONDS
     ):
         raise ExtractionError("invalid_interval")
+    budget = budget or Budget(settings)
     step = round(interval_seconds * 1_000_000)
     path = settings.storage_dir / storage_path
     root = settings.thumbnails_dir
@@ -263,16 +282,24 @@ def extract_frames(
             raise ExtractionError("original_size_mismatch")
         if final.exists() or final.is_symlink():
             raise ExtractionError("output_exists")
-        duration, fps, width, height, expected = _probe(path)
+        duration, fps, width, height, expected = _probe(path, budget)
+        check_media(settings, round(duration * 1000), width, height)
+        budget.remaining()
         root.mkdir(parents=True, exist_ok=True)
+        require_space(settings, root)
         stage = Path(mkdtemp(prefix=f".{video_id}-", dir=root))
         try:
-            count, frames = _decode(path, stage, step)
-            if expected and count != expected and not _confirm_mp4_count(path, expected, count):
+            count, frames = _decode(path, stage, step, budget)
+            if (
+                expected
+                and count != expected
+                and not _confirm_mp4_count(path, expected, count, budget)
+            ):
                 raise ExtractionError("incomplete_decode")
             if sum(1 for _ in stage.glob("*.jpg")) != len(frames):
                 raise ExtractionError("incomplete_decode")
             for frame in frames:
+                budget.remaining()
                 encoded = np.fromfile(stage / frame.filename, dtype=np.uint8)
                 if not encoded.size or cv2.imdecode(encoded, cv2.IMREAD_COLOR) is None:
                     raise ExtractionError("invalid_thumbnail")
@@ -282,6 +309,8 @@ def extract_frames(
             (stage / "manifest.json").write_text(
                 json.dumps(asdict(result), indent=2, allow_nan=False), encoding="utf-8"
             )
+            require_space(settings, stage)
+            budget.remaining()
             stage.rename(final)
             return result
         finally:

@@ -36,6 +36,14 @@ class BrowserTests(unittest.TestCase):
             "processed_frame_count": 6,
             "uploaded_at": "2026-01-01T00:00:00Z",
         }
+        failed = dict(
+            video,
+            id="limit",
+            original_filename="limited.mp4",
+            status="failed",
+            error_code="processing_timeout",
+            processed_frame_count=0,
+        )
         calls = []
         pending = []
 
@@ -51,7 +59,7 @@ class BrowserTests(unittest.TestCase):
                     },
                 )
             elif "/videos?" in request.url:
-                route.fulfill(json=[video], headers={"Access-Control-Allow-Origin": "*"})
+                route.fulfill(json=[video, failed], headers={"Access-Control-Allow-Origin": "*"})
             elif request.url.endswith("/search"):
                 calls.append(request.post_data_json)
                 pending.append(route)
@@ -60,6 +68,7 @@ class BrowserTests(unittest.TestCase):
 
         page.route("**/api/**", intercept)
         page.goto(f"http://127.0.0.1:{server.server_port}")
+        expect(page.get_by_text("Processing timed out.", exact=False)).to_be_visible()
         page.get_by_role("button", name="Search in sample.mp4").click()
         field = page.get_by_role("searchbox")
         expect(field).to_be_focused()

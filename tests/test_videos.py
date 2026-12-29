@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.config import Settings
 from backend.app.database import get_session
+from backend.app.limits import VideoError
 from backend.app.main import app
 
 
@@ -63,6 +64,7 @@ class VideoTests(unittest.IsolatedAsyncioTestCase):
             with (
                 patch(target, side_effect=error) as fail,
                 patch("backend.app.videos.inspect_media"),
+                patch("backend.app.videos.check_media"),
             ):
                 r = await self.api.post("/api/videos", files={"file": ("x.mp4", b"x", "video/mp4")})
                 fail.assert_called()
@@ -89,6 +91,29 @@ class VideoTests(unittest.IsolatedAsyncioTestCase):
             content=chunks(),
         )
         self.assertEqual(result.status_code, 413)
+
+    async def test_low_disk_before_copy(self):
+        with patch(
+            "backend.app.videos.require_space",
+            side_effect=VideoError(507, "insufficient_disk_space"),
+        ):
+            r = await self.api.post("/api/videos", files={"file": ("x.mp4", b"x", "video/mp4")})
+        self.assertEqual(r.status_code, 507)
+        self.assertEqual(r.json()["detail"], "insufficient_disk_space")
+        self.assertFalse(list((self.root / "videos").iterdir()))
+        self.assertFalse(self.db.new)
+
+    async def test_rejected_metadata_cleans_original(self):
+        def oversized(path, video):
+            video.width = video.height = 10000
+            video.duration_ms = 1000
+
+        with patch("backend.app.videos.inspect_media", side_effect=oversized):
+            r = await self.api.post("/api/videos", files={"file": ("x.mp4", b"x", "video/mp4")})
+        self.assertEqual(r.status_code, 422)
+        self.assertEqual(r.json()["detail"], "resolution_limit")
+        self.assertFalse(list((self.root / "videos").iterdir()))
+        self.assertFalse(self.db.new)
 
     async def test_browser_origin(self) -> None:
         for origin, status in [("http://test", 400), ("https://example.org", 403)]:

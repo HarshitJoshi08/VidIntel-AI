@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from starlette.datastructures import UploadFile
 
 from .database import get_session
+from .limits import check_media, require_space
 from .models import Video
 from .processing import process_video
 from .uploads import VideoError, check_origin, inspect_media, prepare_video, receive_file
@@ -68,11 +69,13 @@ def upload_video(
         settings.videos_dir.mkdir(parents=True, exist_ok=True)
         if settings.videos_dir.resolve() != settings.videos_dir:
             raise VideoError(503, "Unsafe video storage directory.")
+        require_space(settings, settings.videos_dir, video.file_size_bytes)
         path.parent.mkdir()
         try:
             with path.open("xb") as output:
                 shutil.copyfileobj(file.file, output, length=1024 * 1024)
             inspect_media(path, video)
+            check_media(settings, video.duration_ms, video.width, video.height)
             with session.begin():
                 session.add(video)
                 session.flush()

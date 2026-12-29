@@ -3,23 +3,19 @@
 import json
 import shutil
 import subprocess
+import tempfile
 from collections.abc import AsyncIterator
 from fractions import Fraction
 from pathlib import Path
 
 from fastapi import Request
+from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
 
+from .limits import VideoError as VideoError
+from .limits import require_space
 from .models import Video
-
-
-class VideoError(Exception):
-    """Only pass public, application-controlled messages."""
-
-    def __init__(self, status: int, detail: str) -> None:
-        self.status = status
-        self.detail = detail
 
 
 class SingleFileParser(MultiPartParser):
@@ -76,16 +72,20 @@ async def receive_file(request: Request) -> AsyncIterator[UploadFile]:
     too_large = VideoError(413, f"Video exceeds the {settings.max_upload_mb} MB limit.")
 
     async def bounded_stream() -> AsyncIterator[bytes]:
+        temp = Path(tempfile.gettempdir())
         remaining = limit + 16_384
         async for chunk in request.stream():
             remaining -= len(chunk)
             if remaining < 0:
                 raise too_large
+            await run_in_threadpool(require_space, settings, temp, len(chunk))
             yield chunk
 
     try:
         parser = SingleFileParser(request.headers, bounded_stream(), max_files=1, max_fields=0)
         form = await parser.parse()
+    except OSError:
+        raise VideoError(503, "storage_unavailable") from None
     except (MultiPartException, ValueError):
         raise VideoError(400, "Expected one multipart file field named file.") from None
     try:
@@ -180,6 +180,6 @@ def inspect_media(path: Path, video: Video) -> None:
         if video.fps is not None and video.fps <= 0:
             raise ValueError
     except subprocess.TimeoutExpired:
-        raise VideoError(422, "Video inspection exceeded 20 seconds.") from None
+        raise VideoError(503, "probe_timeout") from None
     except (subprocess.CalledProcessError, KeyError, IndexError, ValueError, ArithmeticError):
         raise VideoError(422, "Cannot read video stream, dimensions or duration.") from None

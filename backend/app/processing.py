@@ -9,12 +9,14 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from .config import Settings
+from .limits import Budget, check_media
 from .models import Video
 from .observability import emit
 from .uploads import VideoError
 
 
 def _index(video: Video, settings: Settings, client: QdrantClient) -> int:
+    budget = Budget(settings)
     # Keep the ML stack out of API startup and ordinary upload requests.
     from .embeddings import EmbeddingError, get_clip_service
     from .extraction import ExtractionError, extract_frames
@@ -22,12 +24,15 @@ def _index(video: Video, settings: Settings, client: QdrantClient) -> int:
     from .indexing import PreviewFailure, index_video
 
     try:
+        budget.remaining()
+        check_media(settings, video.duration_ms, video.width, video.height)
         extract_frames(
             settings,
             video.id,
             video.storage_path,
             video.sampling_interval_seconds,
             expected_bytes=video.file_size_bytes,
+            budget=budget,
         )
     except ExtractionError as exc:
         # Only reuse a published directory. index_video validates it before upsert.
@@ -35,10 +40,13 @@ def _index(video: Video, settings: Settings, client: QdrantClient) -> int:
             raise VideoError(422, str(exc)) from None
 
     try:
+        budget.remaining()
         encoder = get_clip_service(settings)
+        budget.remaining()
         sample = encoder.embed_texts(["a video frame"])[0]
+        budget.remaining()
         index = FrameIndex(client, settings, sample, initialize=True)
-        return index_video(index, settings, video.id, encoder, expected=video)
+        return index_video(index, settings, video.id, encoder, expected=video, budget=budget)
     except EmbeddingError:
         raise VideoError(503, "clip_failed") from None
     except PreviewFailure:

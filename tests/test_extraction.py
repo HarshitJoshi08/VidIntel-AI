@@ -13,6 +13,7 @@ import cv2
 
 from backend.app.config import Settings
 from backend.app.extraction import ExtractionError, _probe, extract_frames
+from backend.app.limits import VideoError
 
 MEDIA = bool(shutil.which("ffmpeg") and shutil.which("ffprobe"))
 
@@ -62,6 +63,22 @@ class ExtractionTests(StoredVideoCase):
             with self.assertRaisesRegex(ExtractionError, "unreadable_metadata"):
                 _probe(self.path)
 
+    def test_timeout_kills_decoder_and_cleans_stage(self):
+        self.path.write_bytes(b"original")
+        with (
+            patch("backend.app.extraction._probe", return_value=(5, None, 640, 360, None)),
+            patch("backend.app.extraction.subprocess.Popen") as popen,
+            patch("backend.app.limits.monotonic", side_effect=[0, 0, 0, 0, 999999]),
+            self.assertRaisesRegex(VideoError, "processing_timeout"),
+        ):
+            proc = popen.return_value.__enter__.return_value
+            proc.poll.return_value = None
+            proc.stderr = []
+            self.extract()
+        proc.kill.assert_called_once()
+        self.assertFalse(list(self.output.parent.iterdir()))
+        self.assertEqual(self.path.read_bytes(), b"original")
+
     def test_empty_decode(self):
         self.path.touch()
         with (
@@ -79,7 +96,7 @@ class ExtractionTests(StoredVideoCase):
     def test_decode_failure_cleans_partial_files(self):
         self.path.write_bytes(b"original")
 
-        def fail(path, stage, step):
+        def fail(path, stage, step, budget):
             (stage / "frame_000000.jpg").touch()
             raise ExtractionError("decode_failed")
 
