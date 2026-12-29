@@ -4,11 +4,7 @@ import { type Match, media, type Video } from "./api";
 
 function clock(seconds: number) {
   const s = Math.floor(seconds);
-  return [
-    ...(s >= 3600 ? [Math.floor(s / 3600)] : []),
-    Math.floor(s / 60) % 60,
-    s % 60,
-  ]
+  return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60]
     .map((n) => String(n).padStart(2, "0"))
     .join(":");
 }
@@ -35,29 +31,37 @@ export function Results({ hits }: { hits: Match[] }) {
       </div>
     );
   return (
-    <div className="cards">
-      {hits.map((hit) => (
-        <a
-          className="card"
-          key={hit.point_id}
-          href={media(hit.playback_url)}
-          target="_blank"
-          rel="noreferrer"
-        >
-          <Preview
-            src={media(hit.thumbnail_url)}
-            time={hit.timestamp_seconds}
-          />
-          <div className="info">
-            <strong>{hit.original_filename}</strong>
-            <small>
-              Play at {clock(hit.timestamp_seconds)} · Similarity{" "}
-              {hit.score.toFixed(3)}
-            </small>
-          </div>
-        </a>
-      ))}
-    </div>
+    <>
+      <p className="summary" role="status">
+        {hits.length} {hits.length === 1 ? "match" : "matches"} · Ranked by
+        cosine similarity, highest first
+      </p>
+      <div className="cards">
+        {hits.map((hit, index) => (
+          <a
+            className="card"
+            key={hit.point_id}
+            aria-label={`Rank ${index + 1}. Play ${hit.original_filename} at ${clock(hit.timestamp_seconds)}. Similarity score ${hit.score.toFixed(3)}. Opens in a new tab.`}
+            href={media(hit.playback_url)}
+            target="_blank"
+            rel="noreferrer"
+          >
+            <Preview
+              src={media(hit.thumbnail_url)}
+              time={hit.timestamp_seconds}
+            />
+            <div className="info">
+              <strong title={hit.original_filename}>
+                {hit.original_filename}
+              </strong>
+              <small>
+                Rank {index + 1} · Similarity score {hit.score.toFixed(3)}
+              </small>
+            </div>
+          </a>
+        ))}
+      </div>
+    </>
   );
 }
 type Props = {
@@ -151,7 +155,11 @@ export function Library({ videos, busy, process, upload, filter }: Props) {
               <div className="actions">
                 <span className={v.status}>{v.status}</span>
                 {done ? (
-                  <button type="button" onClick={() => filter(v)}>
+                  <button
+                    type="button"
+                    aria-label={`Search in ${v.original_filename}`}
+                    onClick={() => filter(v)}
+                  >
                     <Icon name="search" />
                     Search
                   </button>

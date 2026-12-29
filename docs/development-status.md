@@ -1,5 +1,50 @@
 # VidIntel AI development status
 
+## Phase 15 · Search interface · Windows verification passed
+
+The frontend submits to POST /api/search and uses the returned thumbnail
+and playback URLs. Editing a query cancels the browser request and clears
+outdated results. Clearing a video filter retains the query for resubmission.
+Cards show the API order, cosine score and HH:MM:SS timestamp.
+
+Cloud Chromium checks used two generated MP4s, five indexed frames, real
+FastAPI, FFmpeg, PostgreSQL and Qdrant, and a temporary color encoder
+outside the repository. The official CLIP weights download returned HTTP
+403. This run verifies integration only. Keyboard playback opened the
+four-second result at 4.12 seconds. Checks covered duplicate Enter presses,
+button submission, query edits, scoped and global results, empty results,
+422 feedback, sensitivity changes and a 320 px viewport.
+
+### Windows verification with pretrained CLIP
+
+The local library contained five completed videos with 28 recorded frames.
+Six live API searches matched the expected results. Balanced returned the
+same three yellow-car frames globally and within the traffic video, ranked
+at 14, 12 and 16 seconds. Strict retained the first two. Balanced returned
+one black-car match on the traffic video, eight autumn-tree matches on the
+walkway video and no stadium matches on that video. The cold request took
+13.803 seconds. Five warm requests ranged from 42 to 201 ms (median 72 ms).
+
+Manual browser checks confirmed the displayed ranks and scores, sensitivity
+changes, filter clearing, empty-state recovery, keyboard navigation and
+responsive layouts. The three traffic links opened near their respective
+timestamps. Frontend lint, TypeScript and the Vite build passed. The final
+processing suite passed all five tests. Ruff and Qdrant checks passed.
+
+### Repeat with pretrained CLIP
+
+1. Start the configured backend and frontend using the setup guide.
+   Upload a browser-compatible H.264 MP4 with a known scene after the
+   first two seconds. Select Process and wait for completed status.
+2. Select Search on that video. Describe the scene and press Enter twice
+   during loading. Check for a single search request with the video UUID.
+3. Compare the gallery against the response in order. Verify the filename,
+   thumbnail, timestamp and decimal score. Tab to a nonzero match and press
+   Enter. Compare the playback position with the returned timestamp.
+4. Clear the filter and click Search. Verify the request omits video_id.
+   Change sensitivity and check that the query runs again. Edit the text
+   during a request and confirm the previous hits do not reappear.
+
 ## Phase 14.1 · Search relevance · Windows regression passed
 
 The Windows regression script passed. The live API handled 84 searches

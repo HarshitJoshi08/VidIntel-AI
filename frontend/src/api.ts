@@ -107,8 +107,10 @@ export const api = {
     query: string,
     video_id: string | undefined,
     sensitivity: Sensitivity,
+    signal: AbortSignal,
   ) =>
     request<Match[]>("search", {
+      signal,
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ query, limit: 12, video_id, sensitivity }),

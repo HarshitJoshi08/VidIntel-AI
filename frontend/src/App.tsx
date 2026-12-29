@@ -21,7 +21,7 @@ export function App() {
   const listRequest = useRef<AbortController | null>(null);
   const [notice, setNotice] = useState("");
   const [stale, setStale] = useState(false);
-  const searchVersion = useRef(0);
+  const searchRequest = useRef<AbortController | null>(null);
   const load = useCallback(async (start: number, quiet = false) => {
     if (quiet && listRequest.current) return;
     listRequest.current?.abort();
@@ -56,7 +56,7 @@ export function App() {
   useEffect(() => {
     void load(0);
     return () => {
-      listRequest.current?.abort();
+      searchRequest.current?.abort();
       listRequest.current = null;
     };
   }, [load]);
@@ -92,30 +92,49 @@ export function App() {
       setBusy("");
     }
   }
-  function reset(video?: Video) {
-    searchVersion.current++;
-    setScope(video);
+  function changeQuery(value: string) {
+    searchRequest.current?.abort();
+    searchRequest.current = null;
+    setQuery(value);
     setHits(undefined);
     setSearching(false);
     setSearchError("");
-    setQuery("");
+  }
+  function reset(video?: Video) {
+    changeQuery("");
+    setScope(video);
     if (video) input.current?.focus();
   }
   async function search(mode: Sensitivity = sensitivity) {
     const text = query.trim();
-    if (!text || searching) return;
-    const version = ++searchVersion.current;
+    if (!text || searchRequest.current) return;
+    const controller = new AbortController();
+    searchRequest.current = controller;
+    const timeout = window.setTimeout(() => controller.abort(), 90000);
     setSearching(true);
     setSearchError("");
     setHits(undefined);
     try {
-      const results = await api.search(text, scope?.id, mode);
-      if (version === searchVersion.current) setHits(results);
+      const results = await api.search(
+        text,
+        scope?.id,
+        mode,
+        controller.signal,
+      );
+      if (searchRequest.current === controller) setHits(results);
     } catch (e) {
-      if (version === searchVersion.current)
-        setSearchError((e as Error).message);
+      if (searchRequest.current === controller)
+        setSearchError(
+          controller.signal.aborted
+            ? "Search timed out. Try again after the model loads."
+            : (e as Error).message,
+        );
     } finally {
-      if (version === searchVersion.current) setSearching(false);
+      clearTimeout(timeout);
+      if (searchRequest.current === controller) {
+        searchRequest.current = null;
+        setSearching(false);
+      }
     }
   }
   const results = hits !== undefined || searching || !!searchError;
@@ -183,7 +202,7 @@ export function App() {
                 aria-label="Describe a scene"
                 placeholder="Try “a red bicycle”"
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => changeQuery(e.target.value)}
                 required
                 maxLength={512}
               />
@@ -207,10 +226,7 @@ export function App() {
                 onClick={() => {
                   if (mode === sensitivity) return;
                   setSensitivity(mode);
-                  if (hits !== undefined) {
-                    if (query.trim()) void search(mode);
-                    else setHits(undefined);
-                  }
+                  if (hits !== undefined) void search(mode);
                 }}
               >
                 {mode}
@@ -221,8 +237,12 @@ export function App() {
             <button
               className="scope"
               type="button"
-              onClick={() => reset()}
-              aria-label="Clear video filter"
+              onClick={() => {
+                setScope(undefined);
+                changeQuery(query);
+                input.current?.focus();
+              }}
+              aria-label={`Clear video filter: ${scope.original_filename}`}
             >
               {scope.original_filename}
               <Icon name="close" />
