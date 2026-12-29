@@ -135,6 +135,19 @@ class IndexTests(unittest.TestCase):
             index.delete_video(other)
             self.assertEqual([p.id for p in index.search(self.vectors[0])], ids[:1])
 
+    def test_upsert_replaces_one_video_without_affecting_another(self):
+        with closing(QdrantClient(":memory:")) as client:
+            index = FrameIndex(client, self.settings, self.vectors[0], initialize=True)
+            other = uuid4()
+            ids = index.upsert(self.video, self.frames[:1], self.vectors[:1])
+            other_ids = index.upsert(other, self.frames[:1], self.vectors[:1])
+            self.assertEqual(index.upsert(self.video, self.frames[:1], self.vectors[1:2]), ids)
+            self.assertEqual(index.search(self.vectors[0], video_id=self.video, min_score=0.5), [])
+            self.assertEqual([p.id for p in index.search(self.vectors[1], min_score=0.5)], ids)
+            index.delete_video(self.video)
+            index.delete_video(self.video)
+            self.assertEqual([p.id for p in index.search(self.vectors[0])], other_ids)
+
     def prepare(self):
         folder = self.settings.thumbnails_dir / str(self.video)
         folder.mkdir(parents=True)

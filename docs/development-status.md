@@ -1,5 +1,14 @@
 # VidIntel AI development status
 
+## Phase 17 · Test coverage and retrieval evaluation
+
+Linux passed 124 backend tests and one Chromium test. Windows passed the
+regression script, four metric tests and the Chrome UI check. The pretrained
+GPU benchmark found both one-second scenes with 1 s sampling and missed
+both with 2 s sampling. See the [evaluation plan and results](../evaluation/README.md)
+for hardware, per-clip timings, memory, labels and limitations. Defaults
+remain unchanged.
+
 ## Phase 16 · End-to-end integration verified on Windows
 
 Settings now enforce the same inclusive interval limits as extraction

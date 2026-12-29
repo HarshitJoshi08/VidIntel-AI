@@ -1,0 +1,13 @@
+[
+  {"query":"a wall made of bricks","video":"outdoors","seconds":[0,1,2]},
+  {"query":"a rocket on a launch pad at night","video":"outdoors","seconds":[3]},
+  {"query":"a patch of grass","video":"outdoors","seconds":[4,5]},
+  {"query":"a photographer using a camera on a tripod","video":"outdoors","seconds":[6,7]},
+  {"query":"small stones covering the ground","video":"outdoors","seconds":[8,9,10,11]},
+  {"query":"a coffee cup and saucer on a wooden table","video":"studio","seconds":[0,1,9,10,11]},
+  {"query":"a black horse silhouette","video":"studio","seconds":[2,3,4]},
+  {"query":"a close up of a striped cat","video":"studio","seconds":[5]},
+  {"query":"an astronaut wearing an orange suit","video":"studio","seconds":[6,7,8]},
+  {"query":"a red car on the street","video":null,"seconds":[]},
+  {"query":"a dog swimming in a lake","video":null,"seconds":[]}
+]

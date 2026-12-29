@@ -123,6 +123,32 @@ class ProcessingTests(unittest.TestCase):
         self.assertEqual(self.api.post(self.process).json(), result.json())
         self.assertEqual(self.encoder.embed_images.call_count, 6)
 
+    def test_failed_partial_index_hidden_until_retry(self):
+        self.assertEqual(self.record()["status"], "queued")
+        self.encoder.embed_images.side_effect = [
+            np.eye(2, dtype=np.float32),
+            EmbeddingError("failed"),
+        ]
+        self.assertEqual(self.api.post(self.process).status_code, 503)
+        failed = self.record()
+        self.assertEqual((failed["status"], failed["processed_frame_count"]), ("failed", 0))
+        partial = {p.id for p in self.points()}
+        self.assertEqual(len(partial), 2)
+        body = {"query": "a red screen", "video_id": self.id}
+        self.assertEqual(self.api.post("/api/search", json=body).json(), [])
+        self.assertEqual(self.api.get(self.url + "/thumbnails/0").status_code, 404)
+        self.encoder.embed_images.side_effect = lambda images: np.tile(
+            np.array([1, 0], dtype=np.float32), (len(images), 1)
+        )
+        self.assertEqual(self.api.post(self.process).status_code, 200)
+        self.assertEqual(self.record()["status"], "completed")
+        rows = self.api.post("/api/search", json=body).json()
+        self.assertEqual(len(rows), 3)
+        ids = {r["point_id"] for r in rows}
+        self.assertEqual(len(ids), 3)
+        self.assertTrue(partial <= ids)
+        self.assertEqual(self.api.get(self.url + "/thumbnails/0").status_code, 200)
+
     def test_interruption_and_exclusion(self):
 
         state = app.state

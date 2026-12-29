@@ -57,6 +57,14 @@ class MediaTests(unittest.TestCase):
         self.assertEqual(int(head.headers["content-length"]), len(self.content))
         self.assertEqual(playback_url(self.row.id, 0.000001), self.url + "#t=0.000001")
 
+    def test_wrong_record_never_serves_partial_bytes(self):
+        self.row.id = uuid4()
+        for method in ("GET", "HEAD"):
+            res = self.api.request(method, self.url, headers={"Range": "bytes=0-10"})
+            self.assertEqual(res.status_code, 404)
+            self.assertNotIn("content-range", res.headers)
+            self.assertNotIn(self.content[:11], res.content)
+
     def test_webm(self):
         self.row.stored_filename = "original.webm"
         self.row.mime_type = "video/webm"

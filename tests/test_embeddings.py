@@ -79,6 +79,24 @@ class EmbeddingTests(unittest.TestCase):
         self.assertEqual(out.dtype, np.float32)
         self.assertEqual(self.model.encode_text.call_count, 2)
 
+    def test_modalities_normalize_each_row_independently(self):
+        def mixed(inputs):
+            rows = torch.zeros(len(inputs), 512)
+            rows[0, 0] = 0.5
+            rows[1, 511] = -9
+            return rows
+
+        self.model.encode_image.side_effect = mixed
+        self.model.encode_text.side_effect = mixed
+        service = api.get_clip_service(self.settings)
+        with Image.new("RGB", (16, 16)) as im:
+            images = service.embed_images([im, im])
+        texts = service.embed_texts(["first", "second"])
+        for matrix in (images, texts):
+            self.assertEqual(matrix.shape, (2, 512))
+            np.testing.assert_allclose(np.linalg.norm(matrix, axis=1), [1, 1])
+        np.testing.assert_allclose(images @ texts.T, np.eye(2))
+
     def test_reuse_fallback_and_safe_log(self):
         with ThreadPoolExecutor(max_workers=4) as executor:
             services = list(executor.map(api.get_clip_service, [self.settings] * 8))

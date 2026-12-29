@@ -147,6 +147,20 @@ class SearchTests(unittest.TestCase):
         self.assertEqual(image.content, (self.folder / "frame_000001.jpg").read_bytes())
         self.assertEqual(self.search(limit=1).json(), rows[:1])
 
+    def test_stale_top_hit_cannot_displace_valid_result(self):
+        self.index.search.return_value = [
+            self.hit(0, 0.99, timestamp_seconds=0.001),
+            self.hit(1, 0.33),
+            self.hit(0, 0.48),
+        ]
+        rows = self.search(limit=1).json()
+        self.assertEqual([r["score"] for r in rows], [0.48])
+        url = rows[0]["thumbnail_url"]
+        denied = self.api.get(url, headers={"Origin": "https://other.example"})
+        self.assertEqual(denied.status_code, 403)
+        self.assertNotIn("access-control-allow-origin", denied.headers)
+        self.assertNotIn(str(self.folder), denied.text)
+
     def test_filtered(self):
         self.index.search.return_value = [self.hit(1, 0.9, uuid4()), self.hit(0, 0.28)]
         rows = self.search(video_id=str(self.uid)).json()

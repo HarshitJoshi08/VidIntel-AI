@@ -46,6 +46,15 @@ class VideoTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(r.status_code, status, r.text)
                 self.assertFalse(list((self.root / "videos").glob("*")))
 
+    async def test_multiple_or_misnamed_parts_do_not_touch_storage(self):
+        file = ("clip.mp4", b"bytes", "video/mp4")
+        for parts in [[("other", file)], [("file", file), ("file", file)]]:
+            with self.subTest(fields=[key for key, _ in parts]):
+                response = await self.api.post("/api/videos", files=parts)
+                self.assertEqual(response.status_code, 400)
+                self.assertFalse(self.db.new)
+                self.assertFalse((self.root / "videos").exists())
+
     async def test_cleanup(self) -> None:
         for target, error, status in [
             ("backend.app.videos.shutil.copyfileobj", OSError("private"), 503),

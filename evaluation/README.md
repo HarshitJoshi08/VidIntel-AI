@@ -1,0 +1,229 @@
+# Phase 17 · Video retrieval evaluation
+
+## Question and test design
+
+Can a user find a judged scene within five or ten ranked frames? Compare 1 s
+and 2 s sampling at CLIP batch sizes 1 and 4. Keep ViT-B/32, cosine distance,
+Balanced (0.23), limit 10 and the same two videos fixed. Search both clips
+together. There are 24 or 12 indexed frames, so both cutoffs are meaningful.
+These clips exercise visual retrieval and short scenes. They do not measure
+motion understanding or performance at library scale.
+
+The supplied MP4s are 12 s, 480×320, 24 fps H.264 slideshows. A reviewer
+inspected one frame per second in the decoded clips and assigned the
+timestamps before any new model ranking. Each image occupies a full second.
+
+| Clip | Scenes in seconds, end excluded |
+|---|---|
+| outdoors | bricks [0,3), rocket [3,4), grass [4,6), photographer [6,8), gravel [8,12) |
+| studio | coffee [0,2), horse [2,5), cat [5,6), astronaut [6,9), coffee [9,12) |
+
+Each row of queries.json contains natural-language query text, the target
+video basename without extension and all relevant sample times in seconds.
+Use one target video per positive query. Use null and [] for an absent
+concept. Keep distractors in the search pool. To extend this set, choose
+clips with distinct names, review them without viewing scores, label every
+relevant grid position and freeze the query set before comparing runs.
+Include each clip in at least one positive row. Version changes separately.
+
+Hit@K is the fraction of positive queries with at least one correct video
+and timestamp within ±0.05 s in the first K results. The denominator includes
+empty responses and scenes lost to sampling. Duplicates occupy ranks but give
+no extra credit. Divide hits@5 and hits@10 by positive_queries. Report absent
+queries with any returned frame separately. sampled_queries counts positives
+with at least one eligible frame before retrieval. Never treat this ceiling
+as a measured hit rate. The runner aborts on HTTP errors.
+
+## Evidence recorded so far
+
+### Previously recorded Windows CLIP rankings
+
+Run `python -m scripts.eval_metrics` to score recorded.json. These are
+transcribed video-scoped Balanced responses from Phases 15 and 16, shortened
+to timestamps in original order. Red, green and blue use the six-second
+color clip. Traffic and walkway judgments come from visible yellow-car and
+autumn thumbnails. The walkway labels cover the three visible matches only.
+The negative stadium query used the walkway video. These judgments are
+retrospective, selected and partially calibrated on the same material.
+
+| Positive queries | Hit@5 | Hit@10 | Negative queries with hits |
+|---:|---:|---:|---:|
+| 5 | 5/5 | 5/5 | 0/1 |
+
+All five first matches ranked first. No list exceeded eight results.
+This cannot distinguish the two cutoffs or establish general quality.
+Balanced also returned incorrect colors below the correct first result.
+
+The Windows RTX 3050 Laptop (6 GB), PyTorch 2.11.0+cu128, CUDA 12.8
+and ViT-B/32 produced the prior results. PowerShell measured 13,803 ms
+on the first request and 83, 201, 42, 67 and 72 ms on five warm requests
+(median 72 ms, mixed scopes and modes, Phase 15). Phase 16 measured
+360.8 MiB peak PyTorch allocation during the embedding service smoke test.
+These are historical context. Neither measures the new two-clip matrix.
+
+### New Linux pipeline measurements
+
+Intel Xeon Platinum 8573C host, two CPU quota, Python 3.12.14, torch
+2.8.0+cpu, PostgreSQL 17.12 and Qdrant 1.15.5. No CUDA. The official
+CLIP weight download returned HTTP 403. Four isolated runs used
+`--pipeline-only`, a constant 512-dimensional unit vector for both modalities.
+Real FFmpeg, JPEG reads, API validation, SQL, Qdrant and ranking ran.
+The probe always yields matching vectors. Its latency includes validation
+of many candidates and excludes model inference. Its quality and GPU
+measurements are deliberately null.
+
+| Interval | Batch | Frames per clip | Outdoors ms | Studio ms | Median search ms | Targets sampled |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 s | 1 | 12 | 830.178 | 613.538 | 35.044 | 9/9 |
+| 1 s | 4 | 12 | 818.684 | 572.830 | 37.682 | 9/9 |
+| 2 s | 1 | 6 | 781.764 | 559.817 | 33.919 | 7/9 |
+| 2 s | 4 | 6 | 839.187 | 545.093 | 34.575 | 7/9 |
+
+Two-second sampling omitted the rocket and cat completely. For this test
+set, one-second sampling makes both searchable at double the frame count.
+The limited timing data do not justify a batch-size or default change.
+Raw reports accompany the download under evidence. The first clip pays
+collection creation cost. One processing observation per cell cannot
+establish speed differences.
+
+### Windows pretrained benchmark · 29 December 2026
+
+One run per configuration on an RTX 3050 Laptop (6 GB), PyTorch
+2.11.0+cu128 and CUDA 12.8 using ViT-B/32 on cuda:0. Values come from
+the Windows console summaries. Search medians cover 33 timed requests
+per run. Processing times exclude upload and model startup.
+
+| Interval | Batch | Frames per clip | Outdoors ms | Studio ms | Median search ms | Peak processing MiB | Hit@5 | Hit@10 |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 2 s | 4 | 6 | 890.170 | 380.292 | 54.269 | 371.22 | 7/9 | 7/9 |
+| 1 s | 1 | 12 | 1705.630 | 961.157 | 126.834 | 367.00 | 9/9 | 9/9 |
+| 2 s | 1 | 6 | 864.256 | 500.738 | 53.979 | 367.00 | 7/9 | 7/9 |
+| 1 s | 4 | 12 | 772.712 | 434.620 | 64.730 | 371.22 | 9/9 | 9/9 |
+
+Search peaked at 362.41 MiB allocated by PyTorch in all runs. Model
+load plus first text took 3.144–5.414 s. Neither negative query returned a
+hit in any run. Every sampled positive ranked first. Both two-second runs
+missed the rocket at 3 s and cat at 5 s because neither frame was indexed.
+Increasing K cannot recover those moments. Hit rates do not measure
+irrelevant lower-ranked frames.
+
+For short scenes, evaluate 1 s with batch 4 first. It recovered both
+targets at double the frame count. Against 2 s with batch 4, median
+search increased by 10.461 ms. At 1 s, batch 4 used 4.22 MiB more peak
+processing memory than batch 1 and processed the pair in 1.207 s versus
+2.667 s. Batch size did not change hit counts. Search encodes a single
+query at a time. Fixed run order, startup variation and one processing
+observation per clip limit timing conclusions. Keep the defaults until
+repeated trials on representative footage justify a change.
+
+### Raw Windows results audit
+
+All four JSON summaries matched the console output. Recalculation against
+queries.json reproduced the first ranks, both hit counts and negative
+counts. Each cell has 33 warm timings and 11 first-response rankings.
+P95 uses nearest rank (32nd of 33 sorted observations). Throughput divides
+total sampled frames by combined processing seconds, including collection
+creation on the first clip. It excludes upload and model startup.
+
+| Interval | Batch | Min ms | Mean ms | Median ms | P95 ms | Max ms | Samples/s |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 s | 1 | 60.787 | 131.408 | 126.834 | 227.358 | 301.274 | 9.00 |
+| 1 s | 4 | 40.254 | 65.195 | 64.730 | 91.206 | 204.522 | 19.88 |
+| 2 s | 1 | 29.840 | 60.194 | 53.979 | 117.948 | 171.104 | 8.79 |
+| 2 s | 4 | 34.458 | 61.942 | 54.269 | 95.700 | 239.457 | 9.45 |
+
+At either interval both batches returned identical sets of video and time
+pairs per query. Some near ties changed order. No list repeated an exact
+pair. Counting additional hits from the same contiguous slide within a
+query, 24 of 40 results at 1 s and 9 of 23 at 2 s repeated a scene per
+batch. The two separate coffee slides count as distinct scenes.
+
+Pooling the first-response lists per configuration, 24/40 returned frames
+at 1 s and 12/23 at 2 s matched a judgment. These fractions use actual list
+lengths. For grass at 1 s only the first two of ten frames were relevant.
+At 2 s the rocket query returned nothing while the cat query returned two
+brick frames. Both queries count as misses. The two intentionally absent
+queries still returned nothing. Report these distinctions alongside Hit@K.
+A single small run cannot establish a latency advantage or justify tuning
+the threshold.
+
+## Reproduce
+
+Use the configured development environment with no other processing.
+Start PostgreSQL and Qdrant with `docker compose up -d --wait`. The runner
+uses FastAPI TestClient in process, a random PostgreSQL schema, a separate
+random Qdrant collection and a temporary media directory. It creates and
+drops only its own evaluation resources in normal and exception exits.
+The database processing lock is shared. A hard kill can leave test resources.
+No running UI, API server or existing uploads are needed.
+
+From the project root in PowerShell, using the extracted package folder:
+
+~~~powershell
+$py = ".\backend\.venv\Scripts\python.exe"
+$env:CLIP_CACHE_DIR = "D:\DevCache\clip"
+$env:CLIP_DEVICE = "cuda:0"
+$dir = "$HOME\Downloads\Phase17"
+$out = Join-Path $dir ("results-" + (Get-Date -Format yyyyMMdd-HHmmss))
+& $py -m scripts.eval_metrics
+& $py -m scripts.eval_matrix $dir $out --require-cuda
+~~~
+
+Each cell starts a new process because the encoder caches its batch size.
+The driver runs (2,4), (1,1), (2,1), (1,4). Use an unused output directory.
+To reproduce the Linux probe for a single cell, use
+`python -m scripts.evaluate MEDIA --interval 1 --batch 4 --pipeline-only --output probe.json`.
+Repeat for both intervals and batches. Run pretrained measurements without
+the probe flag. Keep hardware, clip hashes and system load comparable.
+Repeat the matrix at least three times before comparing timing trends.
+
+The timer uses perf_counter around each in-process POST through response
+serialization. Processing excludes upload and initial model load, includes
+extraction, image encoding and indexing, and runs outdoors before studio.
+Model startup plus one text encoding is recorded separately. After one
+unscored search warmup, each of eleven queries runs three times in file order.
+The first ranking is scored. The latency median includes all 33 requests.
+GPU peaks reset per clip and before the measured searches and include
+resident weights. Values are PyTorch allocated MiB, excluding other processes
+and driver overhead. Inspect the raw rankings, scores, timestamps, hashes
+and timings before interpreting the summary.
+
+## Regression commands
+
+Use the development database and isolated test collections as in docs/setup.md.
+Run all five discovery patterns. The opt-in UI check serves the built bundle
+on loopback and intercepts API calls, including delayed responses, empty
+results, a 503, unavailable thumbnails, filter changes and recovery. It checks
+keyboard submission, duplicate prevention, score formatting, fractional
+playback links and width at 320 px. Production code has no mock responses.
+
+~~~powershell
+foreach ($pattern in @("test*.py","upload_api.py","persistence_videos.py","integration_*.py","processing_api.py")) {
+    & $py -m unittest discover -s tests -p $pattern
+    if ($LASTEXITCODE) { throw "Failed $pattern" }
+}
+& $py -m ruff check backend/app backend/migrations scripts tests
+& $py -m ruff format --check backend/app backend/migrations scripts tests
+npm.cmd --prefix frontend run lint
+npm.cmd --prefix frontend run build
+~~~
+
+For the separate UI check use a Python environment with Playwright and
+Chromium (`python -m playwright install chromium` or set CHROMIUM_PATH to an
+installed executable), then run `python tests/ui_states.py`. Build first.
+Linux results were 111 general, 1 upload, 3 persistence, 3 service and
+6 processing tests passed plus one Playwright test. Ruff, frontend lint,
+TypeScript and Vite passed. The Windows regression script and Chrome UI test passed.
+Windows frontend lint, TypeScript compilation and the Vite production build passed. Exact Windows backend suite totals were unavailable.
+
+## Clip sources and regeneration
+
+Use the bundled MP4s for identical bytes. Alternatively extract the
+scikit-image 0.24.0 wheel to a scratch directory and run
+`python -m scripts.make_eval_clips SCRATCH/skimage/data MEDIA` with Pillow
+and FFmpeg/libx264. No scikit-image runtime import is needed. Encoder
+versions can change file hashes. Source and license details are in
+[scikit-image data](https://github.com/scikit-image/scikit-image/blob/v0.24.0/skimage/data/_fetchers.py).
+Brick, grass, gravel, camera (Lav Varshney), horse (Andreas Preuss),
+Chelsea (Stefan van der Walt) and coffee (Rachel Michetti) are CC0.
+Rocket (SpaceX) and astronaut (NASA) are public domain.

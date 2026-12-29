@@ -1,0 +1,8 @@
+[
+  {"query":"a solid red background","video":"colors","seconds":[0],"ranking":[0,2,4]},
+  {"query":"a solid green background","video":"colors","seconds":[2],"ranking":[2,0,4]},
+  {"query":"a solid blue background","video":"colors","seconds":[4],"ranking":[4,0,2]},
+  {"query":"yellow car","video":"traffic","seconds":[12,14,16],"ranking":[14,12,16]},
+  {"query":"autumn trees","video":"walkway","seconds":[2,6,8],"ranking":[8.004922,6.005778,2.032467,4.006633,0,12.007556,10.0084,14.002367]},
+  {"query":"a football stadium","video":null,"seconds":[],"ranking":[]}
+]

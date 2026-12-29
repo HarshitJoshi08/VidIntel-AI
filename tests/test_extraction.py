@@ -160,6 +160,19 @@ class MediaTests(StoredVideoCase):
             self.extract()
         self.assertFalse(self.output.exists())
 
+    def test_fractional_interval_uses_first_frame_in_each_bucket(self):
+        self.generate()
+        data = self.extract(1.1)
+        self.assertEqual(
+            (data.width, data.height, data.fps, data.duration_seconds), (640, 360, 24, 5)
+        )
+        self.assertEqual(data.interval_seconds, 1.1)
+        self.assertEqual([f.source_index for f in data.frames], [0, 27, 53, 80, 106])
+        for i, frame in enumerate(data.frames):
+            self.assertAlmostEqual(frame.timestamp_seconds, frame.source_index / 24, delta=1e-6)
+            self.assertGreaterEqual(frame.timestamp_seconds, i * 1.1)
+            self.assertLess(frame.timestamp_seconds, i * 1.1 + 1 / 24)
+
     def test_checkpoint(self):
         self.generate()
         result = self.extract()
