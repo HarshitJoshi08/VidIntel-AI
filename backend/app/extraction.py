@@ -15,7 +15,7 @@ from uuid import UUID
 import cv2
 import numpy as np
 
-from .config import Settings
+from .config import MAX_INTERVAL_SECONDS, MIN_INTERVAL_SECONDS, Settings
 
 MAX_SAMPLES = 10_000
 TIMEOUT_SECONDS = 900
@@ -245,7 +245,10 @@ def extract_frames(
         f"videos/{video_id}/original.webm",
     }:
         raise ExtractionError("unsafe_path")
-    if not math.isfinite(interval_seconds) or not 0.000001 <= interval_seconds <= 1e9:
+    if (
+        not math.isfinite(interval_seconds)
+        or not MIN_INTERVAL_SECONDS <= interval_seconds <= MAX_INTERVAL_SECONDS
+    ):
         raise ExtractionError("invalid_interval")
     step = round(interval_seconds * 1_000_000)
     path = settings.storage_dir / storage_path

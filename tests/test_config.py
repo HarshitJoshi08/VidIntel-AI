@@ -52,6 +52,14 @@ class ConfigTests(unittest.IsolatedAsyncioTestCase):
             with self.subTest(key=key), self.assertRaises(ValidationError):
                 Settings(postgres_password=self.secret, **{key: value})
 
+    def test_extraction_interval_limits(self):
+        for value in (1e-7, 1e10):
+            with self.subTest(value=value), self.assertRaises(ValidationError):
+                Settings(postgres_password=self.secret, frame_interval_seconds=value)
+        for value in (1e-6, 1e9):
+            settings = Settings(postgres_password=self.secret, frame_interval_seconds=value)
+            self.assertEqual(settings.frame_interval_seconds, value)
+
     def test_safe_errors(self):
         os.environ.update(POSTGRES_PASSWORD=self.secret, POSTGRES_PORT=self.secret)
         with self.assertRaisesRegex(RuntimeError, "POSTGRES_PORT") as caught:

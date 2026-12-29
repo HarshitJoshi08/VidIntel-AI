@@ -402,7 +402,7 @@ STORAGE_DIR defaults to storage under the repository root, with videos and
 thumbnails subdirectories. Relative paths resolve from the repository root.
 Use an ignored directory or an absolute path outside the checkout. The API
 creates no directories at startup. MAX_UPLOAD_MB (decimal MB) and
-FRAME_INTERVAL_SECONDS must be positive. CLIP_MODEL is ViT-B/32.
+FRAME_INTERVAL_SECONDS must be between 0.000001 and 1,000,000,000 seconds inclusive. CLIP_MODEL is ViT-B/32.
 CLIP_DEVICE accepts cuda:0 or cpu. CLIP_BATCH_SIZE accepts 1 through 8.
 CLIP_CACHE_DIR is optional. Export it in PowerShell for the standalone smoke
 test, which does not read .env. These processing settings are validated only.

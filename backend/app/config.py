@@ -7,6 +7,8 @@ from pydantic import Field, HttpUrl, SecretStr, ValidationError, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT = Path(__file__).resolve().parents[2]
+MIN_INTERVAL_SECONDS = 1e-6
+MAX_INTERVAL_SECONDS = 1e9
 
 
 class Settings(BaseSettings):
@@ -31,7 +33,9 @@ class Settings(BaseSettings):
 
     storage_dir: Path = Path("storage")
     max_upload_mb: int = Field(default=500, gt=0)
-    frame_interval_seconds: float = Field(default=2, gt=0, allow_inf_nan=False)
+    frame_interval_seconds: float = Field(
+        default=2, ge=MIN_INTERVAL_SECONDS, le=MAX_INTERVAL_SECONDS, allow_inf_nan=False
+    )
     search_min_score: float = Field(default=0.23, ge=0, le=1, allow_inf_nan=False)
     clip_model: Literal["ViT-B/32"] = "ViT-B/32"
     clip_device: Literal["cuda:0", "cpu"] = "cuda:0"

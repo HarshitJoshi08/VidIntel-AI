@@ -1,5 +1,53 @@
 # VidIntel AI development status
 
+## Phase 16 · End-to-end integration verified on Windows
+
+Settings now enforce the same inclusive interval limits as extraction
+(0.000001 to 1,000,000,000 seconds). Previously, settings accepted values
+such as 1e-7 and 1e10 that caused processing to fail after upload. Boundary
+tests cover both limits and values outside them. The default remains two
+seconds. No migration or reindexing is required.
+
+### Windows checklist and evidence
+
+1. Start PostgreSQL and Qdrant, then FastAPI and Vite. The browser upload,
+   direct database reads and scoped vector queries exercised all four.
+2. Upload a six-second 25 fps H.264 MP4 with red, green and blue sections
+   lasting two seconds each. For phase16-colors.mp4 the API and PostgreSQL
+   agreed on the queued UUID and zero frames. The original SHA256 matched.
+3. Process the video. CLIP ViT-B/32 ran on cuda:0 with normalized float32
+   image and text embeddings. The same UUID reached completed with three
+   frames. The manifest and downloaded JPEGs matched the samples below.
+4. Check the three Qdrant cosine points. UUIDv5 IDs, source indices, times,
+   paths, model and dimensions matched. All 512-value vectors had unit norm.
+   Repeating the completed POST preserved the points and database update time.
+5. Search within the video. Verify the ranked cards, thumbnails and playback
+   links. The full stream matched the original. Browser playback opened at
+   the expected colors, including keyboard activation.
+
+| Query | Top source frame | Playback | Cosine score |
+|---|---:|---:|---:|
+| a solid red background | 0 | 00:00:00 | 0.299004 |
+| a solid green background | 50 | 00:00:02 | 0.314484 |
+| a solid blue background | 100 | 00:00:04 | 0.296365 |
+
+Balanced returned all three colors for each query. Strict retained only
+the correct top match. This small fixture checks integration and leaves
+general retrieval quality and attribute binding open for evaluation.
+
+### Regression evidence and limits
+
+The Windows regression script, Ruff, frontend lint and production build
+passed. The focused Windows run skipped one symlink test due to OS
+permissions. Full Windows suite counts were unavailable.
+
+Linux passed 113 automated tests. The isolated browser run used a temporary
+color encoder because CUDA was unavailable and the weights download returned
+HTTP 403. One intermediate retry returned HTTP 500 for an undetermined
+reason. After restart, retry and a fresh run passed. File descriptor counts
+were stable across 20 range and thumbnail request pairs. Longer runs remain
+untested.
+
 ## Phase 15 · Search interface · Windows verification passed
 
 The frontend submits to POST /api/search and uses the returned thumbnail
