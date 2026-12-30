@@ -160,3 +160,65 @@ class MediaTests(unittest.TestCase):
         self.assertEqual(
             self.api.get(self.url, headers={"Origin": "https://invalid.example"}).status_code, 403
         )
+
+    def test_replacement_before_transfer(self):
+        from starlette.responses import FileResponse
+
+        original_call = FileResponse.__call__
+        path = self.path
+        replacement = self.root / "replacement"
+        replacement.write_bytes(b"x" * len(self.content))
+
+        async def replace_then_send(response, scope, receive, send):
+            replacement.replace(path)
+            await original_call(response, scope, receive, send)
+
+        with patch.object(FileResponse, "__call__", replace_then_send):
+            result = self.api.get(self.url, headers={"Range": "bytes=0-15"})
+        self.assertEqual(result.status_code, 404)
+        self.assertNotIn("content-range", result.headers)
+        self.assertNotIn(str(path), result.text)
+
+    def test_deleted_before_transfer(self):
+        from starlette.responses import FileResponse
+
+        original_call = FileResponse.__call__
+        path = self.path
+
+        async def remove_then_send(response, scope, receive, send):
+            path.unlink()
+            await original_call(response, scope, receive, send)
+
+        with patch.object(FileResponse, "__call__", remove_then_send):
+            result = self.api.get(self.url)
+        self.assertEqual(result.status_code, 404)
+        self.assertEqual(result.json(), {"detail": "Original unavailable."})
+
+    def test_path_offload_uses_verified_handle(self):
+        import asyncio
+        from unittest.mock import AsyncMock
+
+        from backend.app.media import OriginalResponse
+
+        response = OriginalResponse(self.path, stat_result=self.path.stat())
+        send = AsyncMock()
+        scope = {
+            "type": "http",
+            "method": "GET",
+            "asgi": {"spec_version": "2.4"},
+            "headers": [],
+            "extensions": {"http.response.pathsend": {}},
+        }
+        asyncio.run(response(scope, AsyncMock(), send))
+        messages = [call.args[0] for call in send.await_args_list]
+        self.assertFalse(any(m["type"] == "http.response.pathsend" for m in messages))
+        self.assertEqual(b"".join(m.get("body", b"") for m in messages), self.content)
+
+    def test_unverified_transfer_stops_before_headers(self):
+        from starlette.responses import FileResponse
+
+        async def skip_open(response, scope, receive, send):
+            await send({"type": "http.response.start", "status": 200, "headers": []})
+
+        with patch.object(FileResponse, "__call__", skip_open):
+            self.assertEqual(self.api.get(self.url).status_code, 404)

@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from .config import Settings
 from .database import get_session
 from .media import playback_url
+from .media_files import JPEG_LIMIT, read_media
 from .models import Video
 from .uploads import VideoError
 
@@ -125,20 +126,8 @@ def _previews(
         frame = data.frames[sample]
         path = folder / frame.filename
         try:
-            if (
-                path.resolve() != path
-                or not path.is_file()
-                or path.stat().st_nlink != 1
-                or path.stat().st_size > 512_000
-            ):
-                continue
-            with path.open("rb") as stream:
-                image = stream.read(512_001)
-            if (
-                len(image) <= 512_000
-                and image.startswith(b"\xff\xd8\xff")
-                and image.endswith(b"\xff\xd9")
-            ):
+            image = read_media(path, JPEG_LIMIT)
+            if image.startswith(b"\xff\xd8\xff") and image.endswith(b"\xff\xd9"):
                 found[sample] = (
                     frame.source_index,
                     frame.timestamp_seconds,

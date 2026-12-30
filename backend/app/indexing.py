@@ -1,6 +1,7 @@
 """Stream a trusted local Phase 7 manifest into the frame index."""
 
 from contextlib import ExitStack
+from io import BytesIO
 from pathlib import Path
 from typing import Protocol
 from uuid import UUID
@@ -13,6 +14,7 @@ from .config import Settings
 from .extraction import MAX_SAMPLES, Extraction
 from .frame_index import FrameIndex, IndexFailure
 from .limits import Budget
+from .media_files import JPEG_LIMIT, MANIFEST_LIMIT, media_stat, read_media
 from .models import Video
 
 
@@ -24,21 +26,15 @@ class ImageEncoder(Protocol):
     def embed_images(self, images: list[Image.Image]) -> np.ndarray: ...
 
 
-def _file(path: Path) -> Path:
-    if path.resolve() != path or not path.is_file() or path.stat().st_nlink != 1:
-        raise PreviewFailure("Missing or unsafe extraction file. Check the thumbnail directory.")
-    return path
-
-
 def load_manifest(
     folder: Path, video_id: UUID, *, expected: Video | None = None, check_files: bool = True
 ) -> Extraction:
     """Search checks individual files on demand. Indexing checks all before writing."""
-    path = _file(folder / "manifest.json")
-    if path.stat().st_size > 4_000_000:
-        raise PreviewFailure("Manifest exceeds the extraction limits.")
     try:
-        data = TypeAdapter(Extraction).validate_json(path.read_bytes(), strict=True)
+        raw = read_media(folder / "manifest.json", MANIFEST_LIMIT)
+        data = TypeAdapter(Extraction).validate_json(raw, strict=True)
+    except OSError:
+        raise PreviewFailure("Missing or unsafe manifest.") from None
     except ValidationError:
         raise PreviewFailure("Invalid Phase 7 manifest structure.") from None
     if data.video_id != str(video_id) or not 1 <= len(data.frames) <= MAX_SAMPLES:
@@ -54,7 +50,11 @@ def load_manifest(
         ):
             raise PreviewFailure("Invalid frame reference or order in manifest.")
         if check_files:
-            _file(folder / frame.filename)
+            try:
+                if media_stat(folder / frame.filename).st_size > JPEG_LIMIT:
+                    raise PreviewFailure("Oversized preview.")
+            except OSError:
+                raise PreviewFailure("Missing or unsafe preview.") from None
         previous_index, previous_time = frame.source_index, frame.timestamp_seconds
     if expected is not None and (
         expected.id != video_id
@@ -94,7 +94,10 @@ def index_video(
                 images = []
                 for frame in batch:
                     image = stack.enter_context(
-                        Image.open(_file(folder / frame.filename), formats=["JPEG"])
+                        Image.open(
+                            BytesIO(read_media(folder / frame.filename, JPEG_LIMIT)),
+                            formats=["JPEG"],
+                        )
                     )
                     if max(image.size) > 320:
                         raise PreviewFailure("Unexpected thumbnail dimensions.")

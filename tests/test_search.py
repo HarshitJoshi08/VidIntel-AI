@@ -214,3 +214,34 @@ class SearchTests(unittest.TestCase):
             link.hardlink_to(self.folder / name)
             self.assertEqual(self.api.get(url).status_code, 404)
             link.unlink()
+
+    def test_changed_file_identity_before_read(self):
+        from backend.app.media_files import media_stat
+
+        url = f"/api/videos/{self.uid}/thumbnails/0"
+        for name in ("manifest.json", "frame_000000.jpg"):
+            target = self.folder / name
+            replacement = self.folder / "copy"
+            replacement.write_bytes(target.read_bytes())
+
+            def check_then_replace(path):
+                info = media_stat(path)
+                if path == target:
+                    replacement.replace(path)
+                return info
+
+            with patch("backend.app.media_files.media_stat", side_effect=check_then_replace):
+                response = self.api.get(url)
+            self.assertEqual(response.status_code, 404)
+            self.assertEqual(self.api.get(url).status_code, 200)
+
+    def test_oversized_files(self):
+        url = f"/api/videos/{self.uid}/thumbnails/0"
+        self.index.search.return_value = [self.hit(0, 0.4)]
+        for name, limit in (("manifest.json", 4_000_000), ("frame_000000.jpg", 512_000)):
+            path = self.folder / name
+            original = path.read_bytes()
+            path.write_bytes(original + b" " * (limit + 1 - len(original)))
+            self.assertEqual(self.api.get(url).status_code, 404)
+            self.assertEqual(self.search().json(), [])
+            path.write_bytes(original)

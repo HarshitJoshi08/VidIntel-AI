@@ -1362,3 +1362,35 @@ python -m unittest discover -s tests -p test_config.py -v
 python -m unittest discover -s tests -p test_logging.py -v
 python -m unittest discover -s tests -p test_structure.py -v
 ```
+
+## Phase 18.5 · Media file verification
+
+Keep the storage root on a local filesystem with stable file identifiers
+and restrict write access to the trusted local account. Leave published
+media unchanged while the application is running. The API checks canonical
+paths, regular files and single links. It compares device, file ID, size
+and modification time against the opened handle before streaming bytes.
+A missing or replaced file at open time returns 404. HEAD remains a
+metadata check. Original video URLs and byte ranges are unchanged.
+
+Search and indexing use bounded reads for manifests (4,000,000 bytes)
+and preview JPEGs (512,000 bytes). Indexing checks every preview size
+before its first vector write. Unsafe previews are omitted from search
+and unavailable at their thumbnail URLs. If valid media disappears from
+results, run the read-only library checker and consult [recovery](recovery.md)
+before changing files.
+
+Streaming uses the FileResponse open hook in Starlette 1.11.2 from the
+Windows lock. Path-based transfer offload is disabled for this response.
+Run the media regression tests after dependency or filesystem changes.
+A filesystem without reliable file IDs may reject otherwise valid files.
+These checks cannot authenticate content replaced before inspection,
+prevent concurrent in-place writes or replace operating system permissions.
+
+From the repository root in the backend environment, run:
+
+```powershell
+python -m unittest discover -s tests -p test_media.py -v
+python -m unittest discover -s tests -p test_search.py -v
+python -m unittest discover -s tests -p test_frame_index.py -v
+```

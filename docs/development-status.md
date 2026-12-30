@@ -1,5 +1,56 @@
 # VidIntel AI development status
 
+## Phase 18.5 · Media file verification
+
+In a temporary fixture, replacing an original after the endpoint checked it
+but before transfer produced HTTP 206 on the Phase 18.4 baseline. The same
+test now returns 404. See [media file verification](setup.md#phase-185--media-file-verification)
+for the filesystem assumptions and limits.
+
+Linux passed 142 standard tests and 14 opt-in tests. Ruff lint and format
+checks passed. A separate isolated TestClient check used outdoors.mp4,
+FFmpeg, PostgreSQL, Qdrant and a test encoder. The full response matched
+the upload, HEAD reported its size, three byte ranges matched, an invalid
+offset returned 416 and all six JPEGs passed Pillow verification. The
+timeout and retry drill retained six points after a repeated request.
+
+Windows passed 154 of 156 backend tests. Two symlink tests required
+permissions unavailable on the test machine. Ruff lint and formatting
+passed. On NTFS, the file check accepted the original handle and rejected
+a same-size replacement. The read limit accepted the exact boundary and
+rejected an oversized read.
+
+Live HTTP checks verified seven HEAD responses and all seven original
+SHA-256 hashes (75,767,035 bytes total). All 21 beginning, middle and end
+ranges matched the source bytes. All seven invalid ranges were rejected
+and 37 JPEG thumbnails passed verification. The user reported successful
+browser playback and seeking. Range verification came from the HTTP
+checks. The library report remained identical across regression, live
+media and CUDA checks, with seven videos and 37 Qdrant points.
+
+### Windows CUDA evaluation
+
+One isolated run used an RTX 3050 Laptop GPU (6 GB), PyTorch 2.11.0+cu128
+and CLIP ViT-B/32 with batch size four. The embedding check confirmed
+normalized 512-dimensional float32 vectors. Both fixtures yielded six
+frames at 0, 2, 4, 6, 8 and 10 seconds. An initial PowerShell timestamp
+comparison failed. Numeric verification of the saved JSON confirmed
+all 12 timestamps without rerunning the benchmark.
+
+| Measurement | Result |
+| --- | ---: |
+| Model load and first text embedding | 3,098.832 ms |
+| outdoors.mp4 processing | 842.080 ms |
+| studio.mp4 processing | 377.469 ms |
+| Median warm TestClient search | 58.368 ms |
+| Peak PyTorch allocation during processing | 371.22 MiB |
+| Peak PyTorch allocation during search | 362.41 MiB |
+
+All nine positive queries reproduced their baseline first relevant ranks.
+Seven ranked first and two missed, giving 7/9 at each of Hit@1, Hit@5
+and Hit@10. Neither negative query returned matches. This single run
+does not establish a speed improvement.
+
 ## Phase 18.4 · Configuration and log privacy
 
 [Configuration and logging guidance](setup.md#phase-184--configuration-and-log-privacy)

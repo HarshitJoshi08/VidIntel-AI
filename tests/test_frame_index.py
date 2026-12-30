@@ -194,3 +194,12 @@ class IndexTests(unittest.TestCase):
             index_video(self.index(), self.settings, self.video, Mock())
         self.client.upsert.assert_not_called()
         self.client.delete.assert_not_called()
+
+    @unittest.skipUnless(find_spec("PIL"), "Requires the existing Pillow installation")
+    def test_oversized_last_preview_before_first_write(self):
+        folder = self.prepare().parent
+        (folder / self.frames[-1].filename).write_bytes(bytes(512_001))
+        with self.assertRaises(IndexFailure):
+            index_video(self.index(), self.settings, self.video, Mock())
+        self.client.upsert.assert_not_called()
+        self.client.delete.assert_not_called()
