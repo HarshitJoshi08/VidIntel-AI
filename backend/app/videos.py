@@ -12,6 +12,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from starlette.datastructures import UploadFile
 
+from .admission import single_request
 from .database import get_session
 from .limits import check_media, require_space
 from .models import Video
@@ -58,7 +59,13 @@ UPLOAD_BODY = {
 }
 
 
-@router.post("", status_code=201, openapi_extra=UPLOAD_BODY)
+@router.post(
+    "",
+    status_code=201,
+    openapi_extra=UPLOAD_BODY,
+    dependencies=[Depends(single_request("upload"))],
+    responses={429: {"description": "Upload busy"}},
+)
 def upload_video(
     request: Request, file: Annotated[UploadFile, Depends(receive_file)], session: Database
 ) -> VideoInfo:
@@ -114,7 +121,11 @@ def get_video(video_id: UUID, session: Database) -> VideoInfo:
     return VideoInfo.model_validate(video)
 
 
-@router.post("/{video_id}/process")
+@router.post(
+    "/{video_id}/process",
+    dependencies=[Depends(single_request("process"))],
+    responses={409: {"description": "Processor busy"}},
+)
 def process(video_id: UUID, request: Request) -> VideoInfo:
     """Wait for extraction and indexing. Retry interrupted or failed attempts."""
     state = request.app.state

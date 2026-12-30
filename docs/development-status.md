@@ -1,5 +1,63 @@
 # VidIntel AI development status
 
+## Phase 18.7 · Concurrent requests
+
+Three event-controlled ASGI tests held one request open. Before the change,
+a second upload reached parsing, a second search reached the mocked candidate
+function and a second processing request entered the mocked dispatcher.
+The existing database lock already handled processing exclusion.
+
+After the change, overlapping requests of the same kind returned early.
+Health responded during upload and search, and a mocked search completed
+during upload. Tests covered cancellation, failure and retry. A separate
+processing call bypassed HTTP admission to verify PostgreSQL exclusion.
+
+Before the disconnect correction, Linux verification passed 145 discovery tests and 14 additional API,
+persistence and integration tests across five suites. Ruff passed. Tests used
+CPU dependencies and mocked inference. GPU contention, pool saturation and
+sustained throughput remain unmeasured.
+
+### Windows verification
+
+A loopback HTTP test exposed a 500 log entry when the client disconnected
+during multipart parsing. The handler now records 400 and releases the upload
+slot. The disconnected client cannot receive the response. All three loopback
+checks passed after the correction on Windows and Linux with mocked services.
+Busy uploads and searches returned 429 with a one-second retry hint. Busy
+processing returned 409. The simulated search failure returned 503 and the
+next search succeeded.
+
+The corrected Windows backend passed 157 of 159 tests. Two symlink checks
+skipped because Windows denied link creation. Ruff passed. Library reports
+matched the verified backup before and after regression and CUDA evaluation
+(seven videos and 37 points).
+
+### Sequential CUDA evaluation
+
+Windows used an RTX 3050 Laptop GPU with 6 GB, PyTorch 2.11.0+cu128,
+CUDA 12.8 and CLIP ViT-B/32 on cuda:0. Image and text embeddings had
+512 dimensions and unit norms. Both fixtures sampled seconds 0, 2, 4, 6,
+8 and 10 with batch size four.
+
+| Clip | Processing (ms) | Frames | Peak PyTorch allocation (MiB) |
+| --- | ---: | ---: | ---: |
+| outdoors.mp4 | 738.310 | 6 | 371.22 |
+| studio.mp4 | 432.232 | 6 | 371.22 |
+
+Model loading and first text encoding took 3368.173 ms. After a separate
+45.532 ms warmup, the isolated FastAPI evaluation ran 11 balanced queries
+three times each at threshold 0.23. The median was 56.967 ms and nearest-rank
+p95 was 107.026 ms. Peak search allocation was 362.41 MiB.
+
+The first response per query reproduced the baseline. Seven of nine positives
+had a relevant result at rank one, giving 7/9 at both top five and top ten.
+Neither negative returned results. Only seven positives had a relevant
+sampled frame. This single run cannot establish a speedup or predict latency
+under simultaneous GPU workloads.
+
+Benchmark JSON SHA-256 was
+`7d14ce67770caab491a0b03160d9921c53fb78e749cc4fadd3c3f119341b6e1c`.
+
 ## Phase 18.6 · Container and dependency maintenance
 
 Linux checks used an isolated Compose project, fresh volumes and dynamic

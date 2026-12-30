@@ -12,6 +12,7 @@ from fastapi import Request
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
+from starlette.requests import ClientDisconnect
 
 from .limits import VideoError as VideoError
 from .limits import require_space
@@ -73,6 +74,8 @@ async def receive_file(request: Request) -> AsyncIterator[UploadFile]:
     try:
         parser = SingleFileParser(request.headers, bounded_stream(), max_files=1, max_fields=0)
         form = await parser.parse()
+    except ClientDisconnect:
+        raise VideoError(400, "Upload interrupted.") from None
     except OSError:
         raise VideoError(503, "storage_unavailable") from None
     except (MultiPartException, ValueError):

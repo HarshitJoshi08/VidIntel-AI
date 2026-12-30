@@ -14,6 +14,7 @@ from sqlalchemy.schema import CreateSchema, DropSchema
 from backend.app.config import load_settings
 from backend.app.embeddings import EmbeddingError
 from backend.app.frame_index import FrameIndex, IndexFailure
+from backend.app.limits import VideoError
 from backend.app.main import app
 from backend.app.models import Video
 from backend.app.processing import process_video
@@ -185,6 +186,12 @@ class ProcessingTests(unittest.TestCase):
         observed = []
 
         def encode(images):
+            # Bypass HTTP admission to exercise the separate PostgreSQL lock.
+            with self.assertRaises(VideoError) as busy:
+                process_video(
+                    UUID(self.id), state.engine, state.settings, self.client, state.logger
+                )
+            self.assertEqual(busy.exception.status, 409)
             observed.append((self.record()["status"], self.api.post(self.process).status_code))
             return np.eye(2, dtype=np.float32)[: len(images)]
 

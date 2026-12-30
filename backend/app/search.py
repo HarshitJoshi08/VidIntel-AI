@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from .admission import single_request
 from .config import Settings
 from .database import get_session
 from .media import playback_url
@@ -140,7 +141,9 @@ def _previews(
 
 @router.post(
     "/search",
+    dependencies=[Depends(single_request("search"))],
     responses={
+        429: {"description": "Search busy"},
         200: {
             "content": {
                 "application/json": {

@@ -13,6 +13,7 @@ from starlette.exceptions import HTTPException
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from .admission import RequestSlots
 from .api import router
 from .config import load_settings
 from .database import build_engine
@@ -25,6 +26,7 @@ from .uploads import VideoError
 async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     """Validate configuration before allocating process-owned resources."""
     application.state.settings = load_settings()
+    application.state.slots = RequestSlots()
     logger = create_logger(application.state.settings.log_level)
     application.state.logger = logger
     with ExitStack() as resources:
@@ -81,7 +83,13 @@ class LocalBrowserPolicy:
             allow_origins=[origin],
             allow_methods=["GET", "HEAD", "POST"],
             allow_headers=["Range", "If-Range"],
-            expose_headers=["X-Request-ID", "Accept-Ranges", "Content-Range", "ETag"],
+            expose_headers=[
+                "Retry-After",
+                "X-Request-ID",
+                "Accept-Ranges",
+                "Content-Range",
+                "ETag",
+            ],
         )
         await cors(scope, receive, send)
 
@@ -115,4 +123,8 @@ async def invalid_request(request: Request, exc: RequestValidationError) -> JSON
 
 @app.exception_handler(VideoError)
 async def video_error(request: Request, exc: VideoError) -> JSONResponse:
-    return JSONResponse({"detail": exc.detail}, status_code=exc.status)
+    return JSONResponse(
+        {"detail": exc.detail},
+        status_code=exc.status,
+        headers={"Retry-After": "1"} if exc.status == 429 else None,
+    )

@@ -1432,3 +1432,17 @@ per container. This does not limit database or application storage.
 
 Use npm audit in frontend to check registry advisories for the locked tree.
 Review changes individually. This check excludes Python, CUDA and images.
+
+## Phase 18.7 · Concurrent requests
+
+Run one backend worker for the local library. Each application instance admits
+one upload, one search and one processing request at a time. Different operations
+can overlap. A second upload or search receives HTTP 429 with Retry-After set
+to one second. Wait at least that long before retrying. A busy processor
+returns HTTP 409. Check the library status before retrying processing.
+
+The upload check precedes multipart parsing. Search admission follows JSON
+decoding. A slow upload can occupy the upload slot until it finishes or the
+server detects cancellation. These limits do not impose a time-based quota
+or a network body limit. Only the PostgreSQL processing lock spans workers.
+The existing model lock can still delay search during inference.
