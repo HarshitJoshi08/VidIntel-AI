@@ -19,7 +19,7 @@ For example, the Windows test with `outdoors.mp4` ranked the photographer at **0
 
 ## Run locally on Windows
 
-For a fresh installation, follow the [setup guide](docs/setup.md) to configure Docker Desktop, Python 3.11, FFmpeg and FFprobe, PyTorch, CLIP, Node.js, dependencies and environment variables. Complete the [database migrations](docs/setup.md#postgresql-migration-history) before uploading.
+For a fresh installation, follow [Windows 11 installation and first search](docs/windows-install.md). It covers prerequisites, isolated setup, migrations and a generated sample video. Check for existing Docker volumes before creating new credentials.
 
 For an already configured checkout, run these commands from the repository root in PowerShell.
 
