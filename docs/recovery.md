@@ -181,10 +181,23 @@ server crash or an actual CUDA outage.
 
 ### Interrupted preview publication
 
-A worker that exits after decoding but before publishing previews can leave
-a folder named `.<video UUID>-<suffix>` under the thumbnail root. A retry
-uses a fresh directory. The library checker may still report
-`thumbnails_unregistered_entries` even after successful recovery.
+Retrying extraction for the same video checks for abandoned previews
+before creating a new stage. After FFmpeg exits, the worker holds an
+exclusive lock on a marker while validating and writing the manifest.
+On a hard exit the OS releases the lock. Retry removes only recognized
+preview files in a matching, marked stage with an available lock.
+The marker is cleared before publication. Published UUID directories
+and original videos are outside the cleanup scope.
+
+Use a trusted local filesystem with working file locks. Keep other
+writers out of the storage tree. Path checks cannot protect against
+a hostile local process replacing directories during cleanup.
+
+Stages left during decoding, before marking, during publication or
+by older versions may lack a usable marker. Busy stages, links,
+unexpected entries and failed cleanup can also require manual review.
+There is no scheduled sweep. If the library checker still reports
+`thumbnails_unregistered_entries`, follow these steps.
 
 1. Stop all writers, including command-line extractors, and retain the
    library report. Check the video ID and confirm a current backup.
@@ -197,10 +210,9 @@ uses a fresh directory. The library checker may still report
 4. If processing is incomplete, restart the local API and retry the same
    video. Check the library again and verify playback and search.
 
-The temporary fixture in `test_exit_before_publication` exits on the first
-JPEG validation after decoding. It tests an unpublished stage, a fresh retry
-with a deliberately damaged stale JPEG and manual quarantine. It does not
-terminate an active FFmpeg process or automatically remove other directories.
+The temporary fixture in `test_exit_before_publication` exits during
+JPEG validation. It checks that a retry removes the abandoned directory,
+rebuilds the previews and preserves the original bytes.
 
 ### GPU memory failures
 

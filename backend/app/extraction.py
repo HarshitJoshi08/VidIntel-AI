@@ -17,6 +17,7 @@ import numpy as np
 
 from .config import MAX_INTERVAL_SECONDS, MIN_INTERVAL_SECONDS, Settings
 from .limits import Budget, VideoError, check_media, require_space
+from .staging import decoded_stage, recover_decoded
 
 MAX_SAMPLES = 10_000
 PTS = re.compile(rb"^\[showinfo@(source|sample).*?\bn:\s*\d+\s+pts:\s*(\S+)")
@@ -286,31 +287,33 @@ def extract_frames(
         check_media(settings, round(duration * 1000), width, height)
         budget.remaining()
         root.mkdir(parents=True, exist_ok=True)
+        recover_decoded(root, video_id)
         require_space(settings, root)
         stage = Path(mkdtemp(prefix=f".{video_id}-", dir=root))
         try:
             count, frames = _decode(path, stage, step, budget)
-            if (
-                expected
-                and count != expected
-                and not _confirm_mp4_count(path, expected, count, budget)
-            ):
-                raise ExtractionError("incomplete_decode")
-            if sum(1 for _ in stage.glob("*.jpg")) != len(frames):
-                raise ExtractionError("incomplete_decode")
-            for frame in frames:
+            with decoded_stage(stage):
+                if (
+                    expected
+                    and count != expected
+                    and not _confirm_mp4_count(path, expected, count, budget)
+                ):
+                    raise ExtractionError("incomplete_decode")
+                if sum(1 for _ in stage.glob("*.jpg")) != len(frames):
+                    raise ExtractionError("incomplete_decode")
+                for frame in frames:
+                    budget.remaining()
+                    encoded = np.fromfile(stage / frame.filename, dtype=np.uint8)
+                    if not encoded.size or cv2.imdecode(encoded, cv2.IMREAD_COLOR) is None:
+                        raise ExtractionError("invalid_thumbnail")
+                result = Extraction(
+                    str(video_id), duration, fps, count, width, height, step / 1e6, frames
+                )
+                (stage / "manifest.json").write_text(
+                    json.dumps(asdict(result), indent=2, allow_nan=False), encoding="utf-8"
+                )
+                require_space(settings, stage)
                 budget.remaining()
-                encoded = np.fromfile(stage / frame.filename, dtype=np.uint8)
-                if not encoded.size or cv2.imdecode(encoded, cv2.IMREAD_COLOR) is None:
-                    raise ExtractionError("invalid_thumbnail")
-            result = Extraction(
-                str(video_id), duration, fps, count, width, height, step / 1e6, frames
-            )
-            (stage / "manifest.json").write_text(
-                json.dumps(asdict(result), indent=2, allow_nan=False), encoding="utf-8"
-            )
-            require_space(settings, stage)
-            budget.remaining()
             stage.rename(final)
             return result
         finally:

@@ -15,6 +15,7 @@ import cv2
 from backend.app.config import Settings
 from backend.app.extraction import ExtractionError, _probe, extract_frames
 from backend.app.limits import VideoError
+from backend.app.staging import MARKER, decoded_stage, recover_decoded
 
 MEDIA = bool(shutil.which("ffmpeg") and shutil.which("ffprobe"))
 
@@ -34,6 +35,33 @@ class StoredVideoCase(unittest.TestCase):
 
 
 class ExtractionTests(StoredVideoCase):
+    def test_recovery_respects_active_and_unowned_entries(self):
+        root = self.output.parent
+        stage = root / f".{self.id}-abcdefgh"
+        stage.mkdir(parents=True)
+        frame = stage / "frame_000000.jpg"
+        frame.touch()
+        with decoded_stage(stage):
+            recover_decoded(root, self.id)
+            self.assertTrue(frame.exists())
+        recover_decoded(root, self.id)
+        self.assertTrue(frame.exists())
+        (stage / MARKER).write_text(stage.name)
+        other = stage / "unknown.txt"
+        other.touch()
+        recover_decoded(root, self.id)
+        self.assertTrue(frame.exists())
+        self.assertTrue(other.exists())
+        other.unlink()
+        recover_decoded(root, uuid4())
+        self.assertTrue(frame.exists())
+        self.output.mkdir()
+        published = self.output / frame.name
+        published.touch()
+        recover_decoded(root, self.id)
+        self.assertFalse(stage.exists())
+        self.assertTrue(published.exists())
+
     def test_invalid_inputs(self):
         for interval in (0, -1, float("nan"), float("inf")):
             with self.assertRaisesRegex(ExtractionError, "invalid_interval"):
@@ -52,6 +80,22 @@ class ExtractionTests(StoredVideoCase):
             self.skipTest("Creating symlinks requires OS permission")
         with self.assertRaisesRegex(ExtractionError, "unsafe_path"):
             self.extract()
+
+        root = self.output.parent
+        stage = root / f".{self.id}-abcdefgh"
+        stage.mkdir(parents=True)
+        (stage / MARKER).write_text(stage.name)
+        link = stage / "frame_000000.jpg"
+        link.symlink_to(outside)
+        recover_decoded(root, self.id)
+        self.assertTrue(link.is_symlink())
+        self.assertTrue(outside.exists())
+        link.unlink()
+        target = self.settings.storage_dir / "external"
+        stage.rename(target)
+        stage.symlink_to(target, target_is_directory=True)
+        recover_decoded(root, self.id)
+        self.assertTrue((target / MARKER).exists())
 
     def test_unknown_fps_and_missing_metadata(self):
         stream = dict(width=20, height=10, duration="1")
@@ -178,14 +222,11 @@ with patch("backend.app.extraction.cv2.imdecode", side_effect=lambda *_: os._exi
         result = self.extract()
         self.assertEqual(len(result.frames), 3)
         self.assertTrue((self.output / "manifest.json").is_file())
-        self.assertEqual(stale.read_bytes(), b"stale")
+        self.assertFalse(stage.exists())
         for frame in result.frames:
             self.assertIsNotNone(cv2.imread(str(self.output / frame.filename)))
         self.assertEqual(self.path.read_bytes(), original)
-        quarantine = self.settings.storage_dir / "quarantine"
-        stage.rename(quarantine)
         self.assertEqual(list(self.output.parent.iterdir()), [self.output])
-        self.assertEqual((quarantine / stale.name).read_bytes(), b"stale")
 
     def test_mp4_edit_list(self):
         self.generate("-g", "120")
