@@ -8,6 +8,7 @@ from unittest.mock import patch
 from uuid import UUID
 
 import httpx
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.app.config import load_settings
@@ -57,6 +58,33 @@ class UploadTests(unittest.IsolatedAsyncioTestCase):
             timeout=20,
         )
         return path.read_bytes()
+
+    async def test_rejected_uploads_leave_no_rows_or_files_and_allow_retry(self) -> None:
+        clip = self.clip("mp4")
+        videos = self.root / "videos"
+        ids = select(Video.id)
+        before = set(self.conn.scalars(ids))
+        for name, body, status in [
+            ("sample.exe", clip, 415),
+            ("sample.mp4", self.clip("webm"), 415),
+            ("sample.mp4", clip[:32], 422),
+            ("sample.mp4", clip.ljust(1_000_001, b"\0"), 413),
+        ]:
+            with self.subTest(name=name, size=len(body), status=status):
+                result = await self.api.post(
+                    "/api/videos", files={"file": (name, body, "video/mp4")}
+                )
+                self.assertEqual(result.status_code, status, result.text)
+                self.assertEqual(set(self.conn.scalars(ids)), before)
+                self.assertFalse(list(videos.glob("*")))
+
+        retry = await self.api.post(
+            "/api/videos", files={"file": ("sample.mp4", clip, "video/mp4")}
+        )
+        self.assertEqual(retry.status_code, 201, retry.text)
+        video_id = retry.json()["id"]
+        self.assertEqual(set(self.conn.scalars(ids)), before | {UUID(video_id)})
+        self.assertEqual((videos / video_id / "original.mp4").read_bytes(), clip)
 
     async def test_upload_and_browse(self) -> None:
         for ext in ("mp4", "webm"):
