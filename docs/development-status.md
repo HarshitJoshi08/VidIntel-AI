@@ -1,5 +1,80 @@
 # VidIntel AI development status
 
+## Phase 18.9 review
+
+Windows verification on 31 December 2026 used revision `bd5eb2c`.
+The application remains intended for one trusted local user.
+
+### CUDA comparison
+
+Eight fresh processes compared the 18.7 and 18.8 embedding modules
+in ABBA BAAB order on an RTX 3050 Laptop GPU with 6 GB of memory.
+Each used ViT-B/32, batch size four and two-second sampling.
+Each process timed 33 in-process API searches after warmup.
+
+| Module | Requests | Pooled median (ms) | Pooled p95 (ms) |
+|---|---:|---:|---:|
+| 18.7 | 132 | 93.2265 | 152.602 |
+| 18.8 | 132 | 81.7515 | 145.810 |
+
+The second run in every pair had lower median latency. Each module
+won twice, so the comparison establishes no consistent speed change.
+All eight runs reproduced the baseline ranks. Seven of nine positives
+hit at both five and ten. Neither negative returned a match. This small
+fixture does not establish accuracy on a larger library.
+
+### Operating limits
+
+Keep the API and database ports on loopback. Origin and host checks
+do not authenticate callers. Per-worker concurrency limits do not
+enforce a time-based quota. A hard stop can leave unpublished files.
+Follow the [recovery procedure](recovery.md#interrupted-preview-publication)
+before moving them. CUDA recovery tests injected exceptions. Physical
+memory exhaustion and driver resets remain untested.
+
+### Dependency review
+
+The Windows inventory matched 56 pinned versions and the CLIP revision.
+The npm lockfile audit reported zero advisories. Public Python release
+metadata identified four distinct advisory groups across Pillow,
+setuptools and PyTorch. CUDA builds were compared by upstream version.
+See the Phase 18.6 notes below for the packaging constraint and GPU
+coverage limits. Continue testing compatible updates in isolation.
+
+Docker Scout high and critical rows matched Phase 18.6 by package,
+advisory ID, severity, affected range and fixed version. Neither image
+had added or removed rows under this filter.
+
+| Image | Critical | High | Distinct IDs |
+|---|---:|---:|---:|
+| PostgreSQL 17.12 | 6 | 38 | 44 |
+| Qdrant 1.15.5 | 18 | 143 | 153 |
+
+Eight Qdrant IDs appeared twice. The findings remain open. Package
+matches alone do not establish application exposure. Test replacement
+images on restored volumes before changing the working library.
+
+### Final Windows regression
+
+| Suite | Passed | Skipped |
+|---|---:|---:|
+| `test*.py` | 145 | 2 |
+| `upload_api.py` | 1 | 0 |
+| `persistence_videos.py` | 3 | 0 |
+| `integration_*.py` | 3 | 0 |
+| `processing_api.py` | 10 | 0 |
+| Total | 162 | 2 |
+
+Windows lacked permission to create symlinks for the extraction and
+media link escape tests. Repeat both in a symlink-enabled Windows
+environment. Dependency consistency, Compose validation, Ruff lint
+and formatting passed. Both database containers were healthy.
+
+Biome, TypeScript and the Vite build passed. Playwright passed one
+browser smoke test against the built bundle with intercepted API
+responses. Library reports matched the verified backup before and
+after testing with seven videos and 37 points. Git remained clean.
+
 ## Phase 18.8 · Failure recovery
 
 ### Processing and service interruptions
