@@ -2,7 +2,7 @@
 
 Search your local videos by describing a scene. Type **“a photographer using a camera on a tripod”**, inspect the ranked previews and select a match to open the original video near that moment.
 
-**Phase 18.9 · Security and reliability review** · Designed for one trusted local user. Keep services on loopback.
+**Phase 18 · Security and reliability** · Designed for one trusted local user. Keep services on loopback.
 
 [Windows setup](docs/setup.md) · [Milestones](#project-history) · [Test evidence](docs/development-status.md) · [Evaluation](evaluation/README.md) · [Backup and recovery](docs/recovery.md)
 
@@ -104,6 +104,7 @@ The CLI can also remove a video's vectors without deleting its media.
 | 18.7 | Limited each API worker to one upload, one search and one processing request at a time. Added [retry guidance](docs/setup.md#phase-187--concurrent-requests) and handled interrupted uploads. |
 | 18.8 | Tested retries after interrupted processing, database outages and injected CUDA memory failures. Added [recovery steps](docs/recovery.md#interrupted-indexing) and guarded CUDA cache cleanup. |
 | 18.9 | Compared CUDA performance, reviewed open advisories and verified the Windows build, tests and library integrity. See [results and limitations](docs/development-status.md#phase-189-review). |
+| 18 follow-up | Verified that rejected uploads leave no new rows or files. Retrying extraction now cleans up eligible abandoned previews. See the [acceptance checklist](docs/development-status.md#phase-18-acceptance). |
 
 ## Resource limits and recovery
 
@@ -149,7 +150,9 @@ The same nine positive and two negative queries were reused. This small test can
 
 ## Development checks
 
-Windows passed 162 of 164 backend tests at `bd5eb2c`. Two symlink checks required additional permissions. Frontend lint, TypeScript, the production build and the Playwright smoke test passed. Library reports matched the backup before and after testing. [Dependency advisories remain open](docs/development-status.md#phase-189-review).
+At `23a3a45`, Linux passed all 166 backend tests. Windows passed 164 and skipped two symlink checks due to permissions. The Windows library matched the backup before and after testing. The earlier frontend build and Playwright smoke test passed. Neither follow-up changed frontend code.
+
+[Dependency advisories remain open](docs/development-status.md#phase-189-review). If preview extraction stops during decoding, see [manual recovery](docs/recovery.md#interrupted-preview-publication).
 
 Phase 18.8 verified search recovery after separate PostgreSQL and Qdrant outages. On Windows, image and text inference reproduced the reference vectors after simulated second-batch failures. See [test coverage and limits](docs/development-status.md#phase-188--failure-recovery).
 

@@ -1,5 +1,39 @@
 # VidIntel AI development status
 
+## Phase 18 acceptance
+
+The original checkpoint is `baseline-phase18` at `684e108`. Two follow-ups
+added PostgreSQL rejection tests (`7823fd9`) and preview recovery on retry
+(`23a3a45`). The results below cover one trusted local user.
+
+| Check | Evidence and limits |
+|---|---|
+| Server-side size limit | Oversized and chunked requests returned 413. |
+| File validation | Unsupported extensions and mismatched media returned 415. A truncated MP4 returned 422. The tests checked that video IDs and storage stayed unchanged, then verified a valid retry. |
+| Filenames and storage | Uploads use generated IDs. Path rejection and link tests cover storage boundaries. Windows link coverage remains incomplete. |
+| FFmpeg invocation | Extraction passes arguments directly without a shell. |
+| Resource limits | Tests cover media dimensions, duration, disk reserve and processing deadlines. A deadline cannot immediately interrupt every GPU operation. |
+| Cleanup | Decode failures and timeouts clean up staging. The forced-exit test verifies recovery after decoding and preservation of original bytes. See the limits below. |
+| Secrets and logs | Ignore rules, a limited history scan at the original checkpoint and synthetic privacy checks found no tested credential patterns or marker leakage. These checks cannot exclude every secret. |
+| Local access | Loopback binding and browser origin checks passed. Callers are not authenticated. |
+| Media access | Tests cover file identity, bounded reads, thumbnails and byte ranges. |
+| Error responses | Tested validation and service failures returned controlled responses. |
+| Security tests | Tests cover rejected uploads, active locks, unknown files and interrupted publication. |
+| Backend | Linux passed 166 of 166 with an isolated 48 MB free-space reserve. Windows passed 164 with two permission skips. Ruff passed on 61 files. |
+| Frontend | Phase 18.9 passed Biome, TypeScript, Vite and a Playwright smoke test with intercepted responses. The follow-ups did not change the frontend. |
+| Remaining limits | Review the dependency findings below and the [recovery guide](recovery.md#interrupted-preview-publication). |
+
+### Recovery boundaries
+
+The Windows library reports matched the backup before and after the
+regression run with seven videos and 37 points. The two skipped Windows
+tests were the extraction and media link escape checks. Both ran on Linux.
+
+Retry checks only marked, unlocked stages for the same video after decoding.
+There is no background sweep. A crash during decoding or publication can
+leave an unmarked stage. Inspect older or uncertain entries manually.
+Use trusted local storage with working file locks.
+
 ## Phase 18.9 review
 
 Windows verification on 31 December 2026 used revision `bd5eb2c`.
@@ -54,7 +88,7 @@ Eight Qdrant IDs appeared twice. The findings remain open. Package
 matches alone do not establish application exposure. Test replacement
 images on restored volumes before changing the working library.
 
-### Final Windows regression
+### Windows regression before the acceptance follow-ups
 
 | Suite | Passed | Skipped |
 |---|---:|---:|
