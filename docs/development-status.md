@@ -1,5 +1,85 @@
 # VidIntel AI development status
 
+## Phase 18.6 · Container and dependency maintenance
+
+Linux checks used an isolated Compose project, fresh volumes and dynamic
+loopback ports. PostgreSQL 17.12 and Qdrant v1.15.5 passed startup checks.
+PID 1 reported NoNewPrivs enabled in each container. Docker reported the
+configured log limits. A SQL row and a Qdrant collection survived restart.
+Log rollover under load was not tested.
+
+Biome 2.6.12 moved from npx to the frontend lockfile. A clean npm ci
+with lifecycle scripts disabled, offline lint and the production build
+passed. npm audit reported zero advisories for the frontend at check time.
+Windows verified local Biome, offline lint, the production build and
+Playwright. Both services became healthy with unchanged images, volumes,
+loopback ports, log limits configured and NoNewPrivs enabled. The new
+settings did not address the image advisories. Image upgrades were deferred after review.
+
+### Phase 18.6.4 · Windows packaging trial
+
+PyTorch 2.11.0+cu128 requires setuptools below 82. The trial rejected
+84.1.0 and passed with 81.0.0 and pip 26.2. A clean Python 3.11.9 install
+built the pinned CLIP revision and passed the CUDA embedding check.
+The clean environment passed 154 backend tests. Windows permissions
+prevented two symlink checks. Ruff passed. Library reports matched the
+backup before and after the run, with seven videos and 37 points.
+
+The trial audit matched 57 inventory entries. Distinct package and
+advisory pairs fell from 12 to 3. PYSEC-2026-3447 appeared twice.
+It and GHSA-xmj3-9gf7-h52w require setuptools releases outside the
+current PyTorch constraint. The scan listed no fix for Pillow 13.0.0
+(CVE-2026-137940). CLIP, torch and torchvision were skipped. Recheck
+publisher guidance and repeat the audit before changing the GPU stack.
+
+The working backend then adopted both pins. All 57 installed package
+versions matched the clean installation. The same 154 tests passed with
+two permission skips. CUDA produced normalized 512-dimensional embeddings
+with a peak PyTorch allocation of 360.8 MiB in the smoke test. The library
+report matched the backup before and after adoption.
+
+### Phase 18.6.5 · Database image review
+
+Docker Scout filtered for high and critical findings on Linux amd64.
+PostgreSQL 17.12 reported six critical and 38 high rows. Keep it on
+loopback and review maintained builds as they become available.
+
+| Qdrant image | Critical rows | High rows | Distinct IDs |
+|---|---:|---:|---:|
+| v1.15.5 | 18 | 143 | 153 |
+| v1.16.3 | 17 | 144 | 153 |
+
+The reports shared 152 IDs. CVE-2025-9230 appeared only in the current
+image and GHSA-36hh-v3qg-5jq4 only in the candidate. Counts alone cannot
+establish runtime risk. The candidate was scanned without a migration
+trial. Retain v1.15.5 provisionally. Test future updates on restored
+copies before attaching any live data.
+
+### Phase 18.6.6 · GPU dependency review
+
+The installed metadata and repository pins matched the Windows CPython
+3.11 CUDA 12.8 wheel hashes in the official [torch](https://download.pytorch.org/whl/cu128/torch/)
+and [torchvision](https://download.pytorch.org/whl/cu128/torchvision/) indexes.
+CLIP recorded the [pinned commit](https://github.com/openai/CLIP/tree/d05afc436d78f1c48dc0dbf8e5980a9d471f35f6).
+This comparison did not rehash installed files or check every bundled library.
+
+The earlier pip-audit skipped these three packages. A separate check of
+[torch 2.11.0](https://pypi.org/pypi/torch/2.11.0/json) identified
+[GHSA-rrmf-rvhw-rf47](https://github.com/advisories/GHSA-rrmf-rvhw-rf47).
+The published range includes 2.11.0 and lists 2.13.0 as the first patched
+release. Treat this as an open dependency finding. No direct call to
+torch.jit.script was found in backend or scripts. The application loads
+ViT-B/32 with jit=False. Neither observation rules out indirect use.
+Follow [PyTorch guidance](https://github.com/pytorch/pytorch/blob/main/SECURITY.md)
+and use only trusted weights. Evaluate a patched torch and matching
+torchvision build in isolation, checking Windows and GPU support,
+CLIP, regression tests and retrieval results before adoption.
+
+The [torchvision 0.26.0 release feed](https://pypi.org/pypi/torchvision/0.26.0/json)
+and [CLIP repository advisory list](https://github.com/openai/CLIP/security/advisories)
+returned no entries at review time. These sources do not establish full
+coverage of CUDA, cuDNN, drivers or individual Git revisions.
+
 ## Phase 18.5 · Media file verification
 
 In a temporary fixture, replacing an original after the endpoint checked it

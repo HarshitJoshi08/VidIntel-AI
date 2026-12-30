@@ -2,7 +2,7 @@
 
 Search your local videos by describing a scene. Type **“a photographer using a camera on a tripod”**, inspect the ranked previews and select a match to open the original video near that moment.
 
-**Phase 18.5 · Media file verification** · Security and reliability work continues. The application is designed for a single trusted local user.
+**Phase 18.6 · Container and dependency maintenance** · Security and reliability work continues. The application is designed for a single trusted local user.
 
 [Windows setup](docs/setup.md) · [Milestones](#project-history) · [Test evidence](docs/development-status.md) · [Evaluation](evaluation/README.md) · [Backup and recovery](docs/recovery.md)
 
@@ -100,6 +100,7 @@ The CLI can also remove a video's vectors without deleting its media.
 | 18.3 | Restricted API hosts to loopback names and addresses, centralized browser origin checks and tested CORS preflight and error handling. See [local access rules](docs/setup.md#phase-183--local-api-access). |
 | 18.4 | Omitted private settings from dumps, restricted Qdrant URLs to service origins, limited structured log fields by event and expanded Git exclusions. See [configuration and log privacy](docs/setup.md#phase-184--configuration-and-log-privacy). |
 | 18.5 | Verified file identity when opening original videos, bounded manifest and thumbnail reads, and tested byte ranges. See [media file verification](docs/setup.md#phase-185--media-file-verification). |
+| 18.6 | Added Qdrant readiness checks, bounded Docker logs, restricted container privileges and pinned Biome and Windows packaging tools. See [setup](docs/setup.md#phase-186--container-and-dependency-maintenance) and [open advisories](docs/development-status.md#phase-1866--gpu-dependency-review). |
 
 ## Resource limits and recovery
 
@@ -144,6 +145,8 @@ Phase 18.2 reports median processing times across three runs and pooled warm Fas
 The same nine positive and two negative queries were reused. This small test cannot establish accuracy across other libraries. The two-second samples missed the rocket and cat moments. CLIP compares individual frames with text, so it can miss brief events and cannot reliably infer motion.
 
 ## Development checks
+
+Phase 18.6 passed 154 backend tests on Windows after upgrading the working environment. Two symlink tests required additional permissions. CUDA embeddings, frontend lint, the production build and Playwright passed. Library checks matched the backup for seven videos and 37 points. The [maintenance notes](docs/development-status.md) cover the remaining advisory findings.
 
 Phase 18.5 passed 156 backend tests on Linux and 154 on Windows. Windows skipped two symlink checks due to permissions. Live Windows checks verified all seven original video hashes, 21 byte ranges and 37 thumbnails. The [verification notes](docs/development-status.md) include the CUDA results and test boundaries.
 

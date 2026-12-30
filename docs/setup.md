@@ -184,7 +184,14 @@ Optional activation:
 
 ## 8. Install backend dependencies
 
+Install the hashed packaging tools first. The tested PyTorch 2.11.0+cu128
+wheel requires setuptools below 82. The GPU constraints file alone does
+not install or upgrade the packaging tools. Use a fresh environment when
+testing a different toolchain.
+
 ```powershell
+& $python -m pip install --only-binary=:all: --no-deps --require-hashes -r backend/windows-tools.lock
+if ($LASTEXITCODE -ne 0) { throw "Packaging tools installation failed." }
 & $python -m pip install --only-binary=:all: -r backend/windows-base.lock
 & $python -m pip check
 ```
@@ -221,8 +228,11 @@ Confirm successful CUDA allocation and exit code 0 before continuing.
 
 ## 10. Install OpenAI CLIP
 
+Use the setuptools version installed in step 8 to build the pinned Git
+revision. Keep this option specific to the trusted CLIP installation.
+
 ```powershell
-& $python -m pip install --use-pep517 -r backend/requirements-clip.txt
+& $python -m pip install --no-cache-dir --no-build-isolation -r backend/requirements-clip.txt
 & $python -m pip check
 ```
 
@@ -258,7 +268,7 @@ same model cache.
 npm.cmd --prefix frontend ci
 ```
 
-Check formatting, lint rules, TypeScript and production bundling. The lint script uses the existing Biome 2.6.12 pin via npx and may need network access on first run.
+Check formatting, lint rules, TypeScript and production bundling. Run npm ci in frontend after lockfile changes. Lint uses the locally installed Biome 2.6.12 from the lockfile and works offline after installation.
 
 ```powershell
 npm.cmd --prefix frontend run lint
@@ -1394,3 +1404,31 @@ python -m unittest discover -s tests -p test_media.py -v
 python -m unittest discover -s tests -p test_search.py -v
 python -m unittest discover -s tests -p test_frame_index.py -v
 ```
+
+
+## Phase 18.6 · Container and dependency maintenance
+
+Stop application writers and verify a recent backup before applying Compose
+changes. Keep the same project name and volumes. Run the following from
+the project root with the existing local images.
+
+```powershell
+docker compose config --quiet
+docker compose up -d --pull never --wait --wait-timeout 90
+docker compose ps
+docker compose exec -T postgres pg_isready
+(Invoke-WebRequest -UseBasicParsing http://127.0.0.1:6333/readyz).StatusCode
+```
+
+Compose can recreate the containers. Both should become healthy. Compare
+the library checker report with the pre-change report before resuming writes.
+If startup fails, keep the volumes and investigate health status. Avoid
+sharing rendered configuration or full container inspection output.
+
+Qdrant readiness requires HTTP 200 from /readyz via Bash TCP redirection.
+Retest Bash availability before changing the image. Both services set
+no-new-privileges and rotate Docker JSON logs at 10 MB with three files
+per container. This does not limit database or application storage.
+
+Use npm audit in frontend to check registry advisories for the locked tree.
+Review changes individually. This check excludes Python, CUDA and images.
