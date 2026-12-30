@@ -2,7 +2,7 @@
 
 Search your local videos by describing a scene. Type **“a photographer using a camera on a tripod”**, inspect the ranked previews and select a match to open the original video near that moment.
 
-**Phase 18.2 complete** · Security and reliability work continues. The application is designed for a single trusted local user.
+**Phase 18.3 · Local API access** · Security and reliability work continues. The application is designed for a single trusted local user.
 
 [Windows setup](docs/setup.md) · [Milestones](#project-history) · [Test evidence](docs/development-status.md) · [Evaluation](evaluation/README.md) · [Backup and recovery](docs/recovery.md)
 
@@ -97,6 +97,7 @@ The CLI can also remove a video's vectors without deleting its media.
 | 17 | Expanded backend and browser tests and added judged queries, repeatable retrieval metrics and GPU benchmarks. Preserved the verified MVP as [baseline-phase17](https://github.com/HarshitJoshi08/VidIntel-AI/tree/baseline-phase17). |
 | 18.1 | Added a read-only consistency checker and verified backup and isolated restoration of the databases and media. |
 | 18.2 | Enforced duration, pixel and disk limits, shared processing deadlines, timeout cleanup, retry handling and user-facing errors. |
+| 18.3 | Restricted API hosts to loopback names and addresses, centralized browser origin checks and tested CORS preflight and error handling. See [local access rules](docs/setup.md#phase-183--local-api-access). |
 
 ## Resource limits and recovery
 
@@ -142,7 +143,7 @@ The same nine positive and two negative queries were reused. This small test can
 
 ## Development checks
 
-Linux passed 139 backend tests. Windows passed 137 and skipped two symlink checks due to permissions. Frontend lint, TypeScript, the Vite production build and the Playwright test with intercepted API responses passed. A separate timeout drill verified cleanup and retry without duplicate points.
+Linux passed 143 backend tests. Windows passed 141 and skipped two symlink checks due to permissions. Frontend lint, TypeScript, the Vite production build and the Playwright test with intercepted API responses passed. A separate timeout drill verified cleanup and retry without duplicate points.
 
 Run the standard checks from the repository root after setup.
 

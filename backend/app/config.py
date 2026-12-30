@@ -54,6 +54,7 @@ class Settings(BaseSettings):
         origin = str(url).removesuffix("/")
         if (
             value not in (origin, origin + "/")
+            or url.host not in {"localhost", "127.0.0.1", "[::1]"}
             or url.username is not None
             or url.password is not None
             or url.path != "/"
@@ -61,7 +62,7 @@ class Settings(BaseSettings):
             or url.fragment is not None
             or "*" in value
         ):
-            raise ValueError("Use an HTTP(S) origin such as http://localhost:5173")
+            raise ValueError("Use a local HTTP(S) origin such as http://localhost:5173")
         return origin
 
     @field_validator("postgres_password")

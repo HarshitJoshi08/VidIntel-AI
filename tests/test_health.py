@@ -14,7 +14,13 @@ class HealthTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_liveness(self):
         path = "/api/v1/health"
-        scope = {"type": "http", "method": "GET", "path": path, "headers": [], "query_string": b""}
+        scope = {
+            "type": "http",
+            "method": "GET",
+            "path": path,
+            "headers": [(b"host", b"localhost")],
+            "query_string": b"",
+        }
         send = AsyncMock()
         with (
             patch.object(app.state, "logger", Mock(), create=True),

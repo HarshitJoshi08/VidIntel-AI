@@ -29,7 +29,9 @@ class VideoTests(unittest.IsolatedAsyncioTestCase):
         self.db = self.enterContext(Session())
         self.enterContext(patch.dict(app.dependency_overrides, {get_session: lambda: self.db}))
         self.api = await self.enterAsyncContext(
-            httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
+            httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:8000"
+            )
         )
 
     async def test_rejections(self) -> None:
@@ -116,7 +118,7 @@ class VideoTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.db.new)
 
     async def test_browser_origin(self) -> None:
-        for origin, status in [("http://test", 400), ("https://example.org", 403)]:
+        for origin, status in [("http://127.0.0.1:8000", 400), ("https://example.org", 403)]:
             r = await self.api.post(
                 "/api/videos",
                 headers={"Origin": origin},

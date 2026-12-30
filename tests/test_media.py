@@ -27,7 +27,7 @@ class MediaTests(unittest.TestCase):
         self.enterContext(patch("backend.app.main.build_qdrant_client"))
         self.db = Mock()
         self.enterContext(patch.dict(app.dependency_overrides, {get_session: lambda: self.db}))
-        self.api = self.enterContext(TestClient(app))
+        self.api = self.enterContext(TestClient(app, base_url="http://127.0.0.1:8000"))
         self.content = bytes(range(256)) * 600
         self.row = Video.for_upload(
             "mp4",

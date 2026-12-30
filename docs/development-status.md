@@ -1,5 +1,45 @@
 # VidIntel AI development status
 
+## Phase 18.3 · Local API access
+
+The [local access policy](setup.md#phase-183--local-api-access) checks Host
+before accepting a same-origin request. One middleware now handles browser
+origins for all HTTP routes, including metadata, health and preflight.
+Linux verification covered accepted and rejected requests through ASGI
+and a loopback Uvicorn server. Linux passed all 143 backend tests.
+
+### Windows verification
+
+- 141 backend tests passed. Two symlink checks skipped because Windows
+  denied link creation. The eight foundation tests are included in that
+  count. Ruff, frontend lint, TypeScript and the production build passed.
+- Playwright passed with CHROMIUM_PATH set to installed Chrome. The UI
+  test intercepted API responses. Separate manual checks of the running
+  stack covered the library, filtered and global search, empty results,
+  thumbnails, playback and seeking. The browser requested a missing
+  favicon and received HTTP 404.
+- Uvicorn listened on 127.0.0.1:8000. PostgreSQL and Qdrant reported
+  ready. A search preflight from http://localhost:5173 returned HTTP 200
+  with that exact allowed origin and GET, HEAD and POST. Windows rejection
+  tests ran in process. Separate live rejection checks ran on Linux.
+- One isolated CUDA run used pretrained ViT-B/32, a two-second interval
+  and batch size four. Each clip yielded six frames. Hit@1, Hit@5 and
+  Hit@10 each matched the baseline at 7/9. Neither negative query
+  returned matches. The library report hash stayed unchanged across
+  the run with seven videos and 37 points.
+
+| Measurement | Phase 18.3 Windows run |
+| --- | ---: |
+| Model and first text | 3116.958 ms |
+| Outdoors processing | 1983.357 ms |
+| Studio processing | 453.729 ms |
+| Median warm TestClient search | 72.136 ms |
+| Peak PyTorch allocation during processing | 371.22 MiB |
+| Peak PyTorch allocation during search | 362.41 MiB |
+
+Outdoors processing took 2.47 times the Phase 18.2 median. The single
+run cannot establish the cause or a sustained performance change.
+
 ## Phase 18.2 · Processing limits
 
 See [setup](setup.md#phase-182--local-processing-limits) for defaults and

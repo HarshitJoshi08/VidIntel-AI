@@ -49,20 +49,9 @@ class SingleFileParser(MultiPartParser):
         super().on_end()
 
 
-def check_origin(request: Request) -> None:
-    settings = request.app.state.settings
-    if request.headers.get("origin") not in (
-        None,
-        settings.frontend_origin,
-        str(request.base_url).rstrip("/"),
-    ):
-        raise VideoError(403, "Request origin is not allowed.")
-
-
 async def receive_file(request: Request) -> AsyncIterator[UploadFile]:
     """Cap even chunked requests before spooling, then check the exact file size."""
     settings = request.app.state.settings
-    check_origin(request)
     if (
         request.headers.get("content-type", "").split(";")[0].strip().lower()
         != "multipart/form-data"

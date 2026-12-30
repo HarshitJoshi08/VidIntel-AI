@@ -1300,3 +1300,30 @@ with the isolated fixtures described above. test_limits.py checks shared
 time and disk boundaries. test_extraction.py checks decoder cleanup.
 processing_api.py simulates expiry after encoding and verifies a successful
 retry without extra points. Build the frontend before tests/ui_states.py.
+
+## Phase 18.3 · Local API access
+
+Keep Uvicorn bound to 127.0.0.1 and Vite on localhost. Host and Origin
+checks complement the socket binding. They do not authenticate callers.
+Local programs can omit Origin and supply their own Host header.
+
+- Use localhost, 127.0.0.1 or [::1] with an optional decimal port
+  (1–65535, no leading zeros). IPv6 requires a matching listener.
+  Missing, repeated or unsupported Host values return 400 before routing.
+- Set FRONTEND_ORIGIN to exactly one local HTTP or HTTPS origin. The
+  default is http://localhost:5173. Other hostnames, including custom
+  aliases, are unsupported. Restart the backend after changing settings.
+- Requests without Origin remain available to command-line clients.
+  Browser requests must use the configured frontend or the API's own
+  origin. Null, repeated or mismatched origins return 403 on regular
+  requests and 400 on CORS preflight. CORS permits GET, HEAD and POST
+  from the configured frontend, including Range and If-Range headers.
+- If Vite changes port, stop the conflicting process or align the setting.
+  For external test or recovery scripts use
+  `TestClient(app, base_url="http://127.0.0.1:8000")`. The default
+  TestClient hostname is intentionally rejected.
+
+Run `python -m unittest discover -s tests -p test_foundation.py -v` from
+the repository root in the backend environment. With the stack running,
+check readiness, open the configured frontend and verify library listing,
+search, thumbnails and playback. No schema or media changes are required.

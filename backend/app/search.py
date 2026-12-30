@@ -16,7 +16,7 @@ from .config import Settings
 from .database import get_session
 from .media import playback_url
 from .models import Video
-from .uploads import VideoError, check_origin
+from .uploads import VideoError
 
 router = APIRouter(tags=["search"])
 Database = Annotated[Session, Depends(get_session)]
@@ -178,7 +178,6 @@ def _previews(
 )
 def search(body: SearchRequest, request: Request, db: Database) -> list[Match]:
     """Return ranked frame matches from completed videos. Stale points are skipped."""
-    check_origin(request)
     settings = request.app.state.settings
     grouped: dict[UUID, list[tuple[int, Payload, float, UUID]]] = {}
     threshold = body.threshold(settings.search_min_score)
@@ -242,7 +241,6 @@ def thumbnail(
     video_id: UUID, sample: Annotated[int, Path(ge=0, le=9999)], request: Request, db: Database
 ) -> Response:
     """Serve one manifest-listed JPEG by zero-based sample ordinal."""
-    check_origin(request)
     video = _completed(db, {video_id}).get(video_id)
     if video is not None:
         preview = _previews(request.app.state.settings, video, {sample}, include_image=True).get(

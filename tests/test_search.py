@@ -35,7 +35,7 @@ class SearchTests(unittest.TestCase):
         ).return_value
         self.encoder.embed_texts.return_value = np.ones((1, 512), dtype=np.float32)
         self.index = self.enterContext(patch("backend.app.frame_index.FrameIndex")).return_value
-        self.api = self.enterContext(TestClient(app))
+        self.api = self.enterContext(TestClient(app, base_url="http://127.0.0.1:8000"))
         self.uid = uuid4()
         self.video = Video(
             id=self.uid,

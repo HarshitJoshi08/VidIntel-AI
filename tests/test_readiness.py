@@ -15,7 +15,9 @@ class ReadinessTests(unittest.IsolatedAsyncioTestCase):
         for name in ("engine", "qdrant", "logger"):
             self.enterContext(patch.object(app.state, name, MagicMock(), create=True))
         self.client = await self.enterAsyncContext(
-            httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
+            httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:8000"
+            )
         )
 
     async def test_availability_matrix(self):

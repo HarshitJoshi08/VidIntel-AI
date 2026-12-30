@@ -33,7 +33,7 @@ class ProcessingTests(unittest.TestCase):
             }
         )
         self.enterContext(patch("backend.app.main.load_settings", return_value=settings))
-        self.api = self.enterContext(TestClient(app))
+        self.api = self.enterContext(TestClient(app, base_url="http://127.0.0.1:8000"))
         self.client = app.state.qdrant
         engine = app.state.engine.execution_options(schema_translate_map={None: self.name})
         self.enterContext(patch.object(app.state, "engine", engine))

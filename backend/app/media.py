@@ -10,7 +10,7 @@ from starlette.responses import FileResponse
 
 from .database import get_session
 from .models import Video
-from .uploads import VideoError, check_origin
+from .uploads import VideoError
 
 router = APIRouter(prefix="/videos", tags=["videos"])
 TYPES = {"original.mp4": "video/mp4", "original.webm": "video/webm"}
@@ -40,7 +40,6 @@ def stream_video(
     db: Annotated[Session, Depends(get_session, scope="function")],
 ) -> FileResponse:
     """Release the database session before Starlette streams the file or byte ranges."""
-    check_origin(request)
     try:
         video = db.get(Video, video_id)
     except SQLAlchemyError:

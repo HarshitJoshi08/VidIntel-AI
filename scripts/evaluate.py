@@ -38,7 +38,10 @@ class PipelineProbe:
 @contextmanager
 def isolated(settings):
     name = settings.qdrant_collection
-    with patch("backend.app.main.load_settings", return_value=settings), TestClient(app) as api:
+    with (
+        patch("backend.app.main.load_settings", return_value=settings),
+        TestClient(app, base_url="http://127.0.0.1:8000") as api,
+    ):
         q = app.state.qdrant
         if q.collection_exists(name):
             raise RuntimeError("Collection collision")

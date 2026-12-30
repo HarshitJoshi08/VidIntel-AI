@@ -32,7 +32,9 @@ class UploadTests(unittest.IsolatedAsyncioTestCase):
 
         self.enterContext(patch.dict(app.dependency_overrides, {get_session: db}))
         self.api = await self.enterAsyncContext(
-            httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
+            httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:8000"
+            )
         )
         self.conn = conn
 
