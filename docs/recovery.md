@@ -144,3 +144,74 @@ closing this dedicated shell. In a fresh shell from the project root run
 `docker compose -p vidintel start postgres qdrant` and repeat the read-only
 check against the original. Keep the isolated copies private until results
 are accepted. This procedure never replaces the original volumes.
+
+## Phase 18.8 · Interrupted indexing
+
+If processing stops unexpectedly, pause new uploads and check service
+readiness. Confirm the original is intact and review the library report.
+A processing status alone cannot distinguish an active worker from a lost
+one. If a worker may still be active, wait for it to finish. When the services
+are healthy and no worker remains, retry processing the same video ID.
+A busy processor returns 409. Avoid uploading a duplicate or deleting points
+by hand. After completion check the reported frame count, per-video points,
+original hash and a known search. If discrepancies persist, stop writes and
+retain the report and backup for investigation.
+
+### Reproduce the recovery checks
+
+With the backend environment active, FFmpeg installed, the local services
+ready and the processor idle, run from the project root:
+
+```powershell
+python -m unittest discover -s tests -p processing_api.py -v
+```
+
+Each test uses a synthetic clip, temporary storage, a unique PostgreSQL
+schema and a dedicated Qdrant collection. The database advisory lock is
+shared with the local application. One test starts a separate Python worker
+that exits deliberately after writing two points. The parent verifies
+recovery through the API. Other tests simulate a lost acknowledgement after
+a real Qdrant write and a SQLAlchemy failure before flushing completion.
+The encoder is a test double. The tests leave both database services running.
+
+These failures occur after preview publication. A hard exit during decoding
+can bypass normal cleanup. Preserve unexpected staging directories for
+inspection. The tests do not establish recovery from disk damage, a database
+server crash or an actual CUDA outage.
+
+### Interrupted preview publication
+
+A worker that exits after decoding but before publishing previews can leave
+a folder named `.<video UUID>-<suffix>` under the thumbnail root. A retry
+uses a fresh directory. The library checker may still report
+`thumbnails_unregistered_entries` even after successful recovery.
+
+1. Stop all writers, including command-line extractors, and retain the
+   library report. Check the video ID and confirm a current backup.
+2. Inspect the exact candidate. A matching name alone does not establish
+   ownership. Leave links, reparse points and uncertain entries untouched.
+3. For a confirmed abandoned stage, move only that directory to a private,
+   unique location outside application storage on the same drive. Preserve
+   the original path. Never overwrite another directory or move the published
+   UUID folder. Retain the quarantined copy until recovery is verified.
+4. If processing is incomplete, restart the local API and retry the same
+   video. Check the library again and verify playback and search.
+
+The temporary fixture in `test_exit_before_publication` exits on the first
+JPEG validation after decoding. It tests an unpublished stage, a fresh retry
+with a deliberately damaged stale JPEG and manual quarantine. It does not
+terminate an active FFmpeg process or automatically remove other directories.
+
+### GPU memory failures
+
+If CLIP reports insufficient CUDA memory, stop other GPU workloads and retry
+the same video. For repeated failures, lower CLIP_BATCH_SIZE to 1 and restart
+the backend. If CUDA cache cleanup itself fails, restart before retrying.
+Check the video status and the library report after recovery.
+
+Run `python -m scripts.check_gpu_recovery` in a separate process with CUDA
+enabled. The check uses a synthetic image and text. For each input type it
+runs a reference inference, injects a PyTorch out-of-memory exception before
+the second batch and compares the retry with the reference. The warning is
+expected. The check uses real inference without attempting to exhaust VRAM.
+It does not exercise a GPU reset, driver failure or physical memory exhaustion.

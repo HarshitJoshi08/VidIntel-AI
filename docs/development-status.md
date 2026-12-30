@@ -1,5 +1,45 @@
 # VidIntel AI development status
 
+## Phase 18.8 · Failure recovery
+
+### Processing and service interruptions
+
+All ten Windows processing tests passed using synthetic media and a test
+encoder. New cases covered a worker exiting after the first vector batch,
+a simulated lost acknowledgement after a successful Qdrant write and a
+failure before flushing the PostgreSQL completion update. Filtered search
+hid unfinished records. Retrying the same video preserved the original bytes
+and existing point IDs, completed three samples and restored search.
+
+A separate Windows drill stopped disposable PostgreSQL 17.12 and Qdrant
+1.15.5 containers one at a time during indexing. Processing and readiness
+returned 503 while health returned 200. After each restart, retry restored
+three stable points. Both drills passed in 11.897 seconds. Temporary
+containers were removed and both library reports matched the backup
+(seven videos and 37 points).
+
+### Preview publication
+
+The extraction suite passed 16 Windows tests and skipped one symlink test
+due to permissions. A worker exited after decoding but before publication.
+Retry ignored a deliberately damaged stale JPEG. Abandoned staging folders
+can remain on disk. Follow the [manual quarantine procedure](recovery.md#interrupted-preview-publication).
+
+### GPU recovery
+
+A second runtime error while clearing the CUDA cache could escape CLIP
+error handling. The service now converts it to a sanitized embedding error
+with restart guidance. All 12 Windows embedding tests passed, including
+the simulated cleanup failure and lock release.
+
+On a GeForce RTX 3050 Laptop GPU (6 GB), PyTorch 2.11.0+cu128 ran CLIP
+ViT-B/32 with batch size four. The embedding smoke test recorded 360.8 MiB
+peak PyTorch allocation. In a separate run, `python -m scripts.check_gpu_recovery`
+injected an out-of-memory exception before the second batch for each
+modality. Image and text retries reused the model and produced five
+normalized 512-dimensional vectors each, matching reference outputs within
+tolerance. Physical VRAM exhaustion and driver resets remain untested.
+
 ## Phase 18.7 · Concurrent requests
 
 Three event-controlled ASGI tests held one request open. Before the change,

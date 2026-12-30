@@ -2,7 +2,7 @@
 
 Search your local videos by describing a scene. Type **“a photographer using a camera on a tripod”**, inspect the ranked previews and select a match to open the original video near that moment.
 
-**Phase 18.7 · Concurrent requests** · Security and reliability work continues. The application is designed for a single trusted local user.
+**Phase 18.8 · Failure recovery** · Security and reliability work continues. The application is designed for a single trusted local user.
 
 [Windows setup](docs/setup.md) · [Milestones](#project-history) · [Test evidence](docs/development-status.md) · [Evaluation](evaluation/README.md) · [Backup and recovery](docs/recovery.md)
 
@@ -102,6 +102,7 @@ The CLI can also remove a video's vectors without deleting its media.
 | 18.5 | Verified file identity when opening original videos, bounded manifest and thumbnail reads, and tested byte ranges. See [media file verification](docs/setup.md#phase-185--media-file-verification). |
 | 18.6 | Added Qdrant readiness checks, bounded Docker logs, restricted container privileges and pinned Biome and Windows packaging tools. See [setup](docs/setup.md#phase-186--container-and-dependency-maintenance) and [open advisories](docs/development-status.md#phase-1866--gpu-dependency-review). |
 | 18.7 | Limited each API worker to one upload, one search and one processing request at a time. Added [retry guidance](docs/setup.md#phase-187--concurrent-requests) and handled interrupted uploads. |
+| 18.8 | Tested retries after interrupted processing, database outages and injected CUDA memory failures. Added [recovery steps](docs/recovery.md#interrupted-indexing) and guarded CUDA cache cleanup. |
 
 ## Resource limits and recovery
 
@@ -146,6 +147,8 @@ Phase 18.2 reports median processing times across three runs and pooled warm Fas
 The same nine positive and two negative queries were reused. This small test cannot establish accuracy across other libraries. The two-second samples missed the rocket and cat moments. CLIP compares individual frames with text, so it can miss brief events and cannot reliably infer motion.
 
 ## Development checks
+
+Phase 18.8 verified search recovery after separate PostgreSQL and Qdrant outages. On Windows, image and text inference reproduced the reference vectors after simulated second-batch failures. See [test coverage and limits](docs/development-status.md#phase-188--failure-recovery).
 
 Phase 18.7 passed 157 of 159 Windows backend tests. Two symlink checks skipped due to permissions. The [CUDA evaluation](docs/development-status.md#phase-187--concurrent-requests) reproduced all baseline ranks with a median of 56.967 ms across 33 sequential searches.
 

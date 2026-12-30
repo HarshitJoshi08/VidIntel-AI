@@ -41,8 +41,13 @@ def _guard(device: str, logger: logging.Logger) -> Iterator[None]:
     except Exception:
         raise EmbeddingError("CLIP failed. Check model cache, installation and device.") from None
     gc.collect()
-    torch.cuda.empty_cache()
     emit(logger, "clip.out_of_memory", logging.WARNING, device=device)
+    try:
+        torch.cuda.empty_cache()
+    except RuntimeError:
+        raise EmbeddingError(
+            "CUDA memory exhausted and cache cleanup failed. Free GPU memory and restart."
+        ) from None
     raise EmbeddingError(
         "CUDA memory exhausted. Free GPU memory or lower CLIP_BATCH_SIZE to 1 and restart. "
         "For CPU inference set CLIP_DEVICE=cpu."

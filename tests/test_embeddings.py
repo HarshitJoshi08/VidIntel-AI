@@ -196,3 +196,26 @@ class EmbeddingTests(unittest.TestCase):
         with patch.object(service, "_batch", return_value=np.eye(1, 512, dtype=np.float32)):
             self.assertEqual(service.embed_texts(["example"]).shape, (1, 512))
         self.load.assert_called_once()
+
+    def test_oom_cleanup_error_preserves_safe_failure(self):
+        self.cuda.return_value = True
+        service = api.get_clip_service(self.settings)
+        row = np.eye(1, 512, dtype=np.float32)
+        with (
+            patch.object(
+                service,
+                "_batch",
+                side_effect=[
+                    np.repeat(row, 2, axis=0),
+                    torch.cuda.OutOfMemoryError("private batch"),
+                ],
+            ) as batch,
+            patch("torch.cuda.empty_cache", side_effect=RuntimeError("private cleanup")) as clear,
+            self.assertRaisesRegex(api.EmbeddingError, "restart") as failure,
+        ):
+            service.embed_images([Image.new("RGB", (2, 2))] * 3)
+        self.assertEqual(batch.call_count, 2)
+        clear.assert_called_once()
+        self.assertNotIn("private", str(failure.exception))
+        self.assertNotIn("private", self.logs.getvalue())
+        self.assertFalse(api._lock.locked())

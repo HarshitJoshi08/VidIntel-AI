@@ -3,6 +3,7 @@
 import json
 import shutil
 import subprocess
+import sys
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -133,6 +134,58 @@ class MediaTests(StoredVideoCase):
             check=True,
             timeout=30,
         )
+
+    def test_exit_before_publication(self):
+        self.generate()
+        original = self.path.read_bytes()
+        worker = """
+import os, sys
+from pathlib import Path
+from unittest.mock import patch
+from uuid import UUID
+from backend.app.config import Settings
+from backend.app.extraction import extract_frames
+
+root, uid, relative = sys.argv[1:]
+settings = Settings(_env_file=None, postgres_password="unused", storage_dir=Path(root))
+with patch("backend.app.extraction.cv2.imdecode", side_effect=lambda *_: os._exit(74)):
+    extract_frames(settings, UUID(uid), relative, 2)
+"""
+        child = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                worker,
+                str(self.settings.storage_dir),
+                str(self.id),
+                self.relative,
+            ],
+            timeout=60,
+            check=False,
+        )
+        self.assertEqual(child.returncode, 74)
+        self.assertFalse(self.output.exists())
+        self.assertEqual(self.path.read_bytes(), original)
+        stages = list(self.output.parent.glob(f".{self.id}-*"))
+        self.assertEqual(len(stages), 1)
+        stage = stages[0]
+        self.assertEqual(len(list(stage.glob("*.jpg"))), 3)
+        self.assertFalse((stage / "manifest.json").exists())
+        # Only alter this test's temporary files. Retry must ignore the stale stage.
+        stale = stage / "frame_000000.jpg"
+        self.assertTrue(stale.is_file())
+        stale.write_bytes(b"stale")
+        result = self.extract()
+        self.assertEqual(len(result.frames), 3)
+        self.assertTrue((self.output / "manifest.json").is_file())
+        self.assertEqual(stale.read_bytes(), b"stale")
+        for frame in result.frames:
+            self.assertIsNotNone(cv2.imread(str(self.output / frame.filename)))
+        self.assertEqual(self.path.read_bytes(), original)
+        quarantine = self.settings.storage_dir / "quarantine"
+        stage.rename(quarantine)
+        self.assertEqual(list(self.output.parent.iterdir()), [self.output])
+        self.assertEqual((quarantine / stale.name).read_bytes(), b"stale")
 
     def test_mp4_edit_list(self):
         self.generate("-g", "120")
