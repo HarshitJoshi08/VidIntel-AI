@@ -249,7 +249,17 @@ Run the real-model smoke test:
 & $python scripts/smoke_test_clip.py
 ```
 
-The first execution downloads approximately 338 MiB of model weights.
+The smoke test loads ViT-B/32 directly. If the checkpoint is missing,
+the pinned CLIP loader downloads approximately 338 MiB. With no custom
+cache, it uses `%USERPROFILE%\.cache\clip\ViT-B-32.pt` on Windows.
+The smoke test reads `CLIP_CACHE_DIR` from the process environment.
+Setting it only in the repository's `.env` does not configure this script.
+
+The API reads its settings when it starts and loads the model on demand.
+Use the same absolute cache directory in the API terminal and the smoke
+test terminal. Keep model files out of Git and use trusted weights.
+Review the [model and software notices](../THIRD_PARTY_NOTICES.md)
+before bundling a cache with any distribution.
 
 Expected behavior:
 

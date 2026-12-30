@@ -194,3 +194,13 @@ See [CLIP verification](docs/setup.md#embedding-service) for model checks. Build
 | [tests](tests/) | Unit, integration, media, API and browser tests |
 | [evaluation](evaluation/) | Evaluation protocol, queries and recorded results |
 | [docs](docs/) | Setup, development history and recovery instructions |
+
+## License and third-party materials
+
+VidIntel AI is available under the [MIT License](LICENSE), copyright
+2026 Harshit Joshi. Include the copyright and permission notices when
+redistributing copies or substantial portions of the software.
+
+See [third-party notices](THIRD_PARTY_NOTICES.md) for dependencies,
+CLIP weights and evaluation images. Uploaded videos remain subject to
+their owners' rights.
