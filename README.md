@@ -63,6 +63,8 @@ The CLI can also remove a video's vectors without deleting its media.
 
 ## API reference
 
+See the [local API guide](docs/api.md) for request examples, response fields and retry rules.
+
 | Method | Path | Behavior |
 |---|---|---|
 | POST | `/api/videos` | Accept one multipart field named `file`. Return 201 with a UUID and metadata. |
