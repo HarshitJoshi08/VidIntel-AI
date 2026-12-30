@@ -43,6 +43,8 @@ Check that `ready`, `postgres` and `qdrant` are true. Open [the workspace](http:
 
 ## How search works
 
+See the [architecture guide](docs/architecture.md) for nine diagrams tracing upload, processing, search, playback and recovery.
+
 | Component | Responsibility |
 | --- | --- |
 | React, TypeScript and Vite | Library, upload progress, processing status, search and playback |
