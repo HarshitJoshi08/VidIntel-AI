@@ -152,6 +152,8 @@ The same nine positive and two negative queries were reused. This small test can
 
 ## Development checks
 
+Follow the [testing guide](docs/testing.md) for all five backend test groups, browser checks and CUDA evaluation.
+
 At `23a3a45`, Linux passed all 166 backend tests. Windows passed 164 and skipped two symlink checks due to permissions. The Windows library matched the backup before and after testing. The earlier frontend build and Playwright smoke test passed. Neither follow-up changed frontend code.
 
 [Dependency advisories remain open](docs/development-status.md#phase-189-review). If preview extraction stops during decoding, see [manual recovery](docs/recovery.md#interrupted-preview-publication).

@@ -2,6 +2,8 @@
 
 New checkout? Start with [Windows 11 installation and first search](windows-install.md). For an existing installation, use [daily startup](windows-install.md#daily-startup).
 
+See the [testing guide](testing.md) for regression checks after setup.
+
 See [Library inspection, backup and recovery](recovery.md) before changing local data.
 
 ## 1. Validated environment
