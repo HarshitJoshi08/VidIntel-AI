@@ -1,5 +1,54 @@
 # VidIntel AI development status
 
+## Phase 18.4 · Configuration and log privacy
+
+[Configuration and logging guidance](setup.md#phase-184--configuration-and-log-privacy)
+covers Qdrant origin validation, settings serialization, error messages,
+event fields and ignored local environment files. Synthetic checks confirmed
+that the previous implementation serialized a query in the Qdrant URL and
+accepted arbitrary event fields. These checks provide no evidence of an
+actual credential disclosure.
+
+### Verification across Linux and Windows
+
+- Linux passed all 149 backend tests. Windows passed 147 and skipped two
+  symlink tests because of OS permissions. The totals include 12 configuration,
+  five logging and four repository safety tests. Ruff checks passed.
+- Windows loaded the existing configuration. Settings dumps omitted the
+  PostgreSQL password, Qdrant URL, storage directory and CLIP cache directory.
+  All nine Git exclusion checks passed. No tracked files matched the active
+  ignore rules. This check did not inspect past commits.
+- A separate Uvicorn loopback check on each platform returned 200 for health,
+  404 for an unknown path and 422 for both an invalid video ID and an invalid
+  search body. Each response ID matched one log event. The synthetic marker
+  was absent from captured output and responses. Both servers shut down.
+  The check used INFO level with access logs disabled. Other loggers and
+  arbitrary values in allowed fields remain outside this guarantee.
+
+### Windows CUDA verification
+
+One isolated run on an RTX 3050 Laptop GPU (6 GB) used PyTorch 2.11.0+cu128,
+CLIP ViT-B/32, batch size four and two-second sampling. The embedding check
+confirmed unit norms for five image and two text vectors of dimension 512.
+Each clip yielded six frames at 0, 2, 4, 6, 8 and 10 seconds.
+
+| Metric | Phase 18.3 | Phase 18.4 |
+| --- | ---: | ---: |
+| Model and first text (ms) | 3116.958 | 3116.806 |
+| Outdoors processing (ms) | 1983.357 | 2020.535 |
+| Studio processing (ms) | 453.729 | 404.067 |
+| Median warm TestClient search (ms) | 72.136 | 69.226 |
+| Peak PyTorch processing allocation (MiB) | 371.22 | 371.22 |
+| Peak PyTorch search allocation (MiB) | 362.41 | 362.41 |
+
+All nine first relevant ranks matched the baseline. Seven queries ranked
+a relevant moment first and two missed, giving 7/9 at each of Hit@1, Hit@5
+and Hit@10. Neither negative query returned results. The library report
+hash remained unchanged across regression, logging and CUDA checks
+(seven videos and 37 points). Each column represents one run, so the
+timings cannot establish a performance trend. Starlette emitted a TestClient
+deprecation warning for httpx during evaluation.
+
 ## Phase 18.3 · Local API access
 
 The [local access policy](setup.md#phase-183--local-api-access) checks Host

@@ -2,7 +2,7 @@
 
 Search your local videos by describing a scene. Type **“a photographer using a camera on a tripod”**, inspect the ranked previews and select a match to open the original video near that moment.
 
-**Phase 18.3 · Local API access** · Security and reliability work continues. The application is designed for a single trusted local user.
+**Phase 18.4 · Configuration and log privacy** · Security and reliability work continues. The application is designed for a single trusted local user.
 
 [Windows setup](docs/setup.md) · [Milestones](#project-history) · [Test evidence](docs/development-status.md) · [Evaluation](evaluation/README.md) · [Backup and recovery](docs/recovery.md)
 
@@ -98,6 +98,7 @@ The CLI can also remove a video's vectors without deleting its media.
 | 18.1 | Added a read-only consistency checker and verified backup and isolated restoration of the databases and media. |
 | 18.2 | Enforced duration, pixel and disk limits, shared processing deadlines, timeout cleanup, retry handling and user-facing errors. |
 | 18.3 | Restricted API hosts to loopback names and addresses, centralized browser origin checks and tested CORS preflight and error handling. See [local access rules](docs/setup.md#phase-183--local-api-access). |
+| 18.4 | Omitted private settings from dumps, restricted Qdrant URLs to service origins, limited structured log fields by event and expanded Git exclusions. See [configuration and log privacy](docs/setup.md#phase-184--configuration-and-log-privacy). |
 
 ## Resource limits and recovery
 
@@ -143,7 +144,9 @@ The same nine positive and two negative queries were reused. This small test can
 
 ## Development checks
 
-Linux passed 143 backend tests. Windows passed 141 and skipped two symlink checks due to permissions. Frontend lint, TypeScript, the Vite production build and the Playwright test with intercepted API responses passed. A separate timeout drill verified cleanup and retry without duplicate points.
+Phase 18.4 passed 149 backend tests on Linux and 147 on Windows. Two Windows symlink checks skipped due to permissions. Four live HTTP requests on each platform produced correlated log records without the synthetic privacy marker. The [verification notes](docs/development-status.md) include the Windows CUDA results and test boundaries.
+
+Phase 18.3 also passed frontend lint, TypeScript, the production build and the Playwright UI test. Phase 18.4 changed no frontend code.
 
 Run the standard checks from the repository root after setup.
 

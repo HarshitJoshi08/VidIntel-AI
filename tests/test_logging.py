@@ -3,6 +3,7 @@
 import asyncio
 import io
 import json
+import logging
 import secrets
 import unittest
 from contextlib import redirect_stderr
@@ -14,7 +15,7 @@ from pydantic import ValidationError
 
 from backend.app.config import Settings
 from backend.app.main import lifespan
-from backend.app.observability import RequestLogging, create_logger
+from backend.app.observability import RequestLogging, create_logger, emit
 
 
 class LoggingTests(unittest.IsolatedAsyncioTestCase):
@@ -68,6 +69,26 @@ class LoggingTests(unittest.IsolatedAsyncioTestCase):
         )
         start, body = messages
         return start["status"], dict(start["headers"])[b"x-request-id"].decode(), body["body"]
+
+    def test_unregistered_event_and_fields(self):
+        with redirect_stderr(self.output):
+            logger = create_logger("DEBUG")
+        emit(logger, self.secret, token=self.secret)
+        emit(logger, "app.started", password=self.secret, route=self.secret, timestamp=self.secret)
+        emit(
+            logger,
+            "processing.failed",
+            logging.ERROR,
+            video_id="id",
+            error_code="processing_timeout",
+            exception=self.secret,
+            body=object(),
+        )
+        unknown, start, failure = self.events()
+        self.assertEqual(unknown["event"], "unknown_event")
+        self.assertEqual(set(start), {"timestamp", "level", "event"})
+        self.assertEqual(failure["error_code"], "processing_timeout")
+        self.assertEqual(failure["level"], "ERROR")
 
     def events(self):
         raw = self.output.getvalue()

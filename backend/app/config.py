@@ -28,10 +28,10 @@ class Settings(BaseSettings):
     postgres_host: str = Field(default="127.0.0.1", min_length=1)
     postgres_port: int = Field(default=5432, ge=1, le=65535)
     postgres_password: SecretStr = Field(repr=False, exclude=True)
-    qdrant_url: HttpUrl = Field(default="http://127.0.0.1:6333", repr=False)
+    qdrant_url: HttpUrl = Field(default="http://127.0.0.1:6333", repr=False, exclude=True)
     qdrant_collection: str = Field(default="vidintel_frames", pattern=r"^[a-zA-Z0-9_-]{1,64}$")
 
-    storage_dir: Path = Path("storage")
+    storage_dir: Path = Field(default=Path("storage"), repr=False, exclude=True)
     max_video_seconds: int = Field(default=20_000, ge=1, le=604_800)
     max_video_pixels: int = Field(default=33_177_600, ge=1, le=33_177_600)
     min_free_disk_mb: int = Field(default=256, ge=1, le=1_000_000)
@@ -44,7 +44,20 @@ class Settings(BaseSettings):
     clip_model: Literal["ViT-B/32"] = "ViT-B/32"
     clip_device: Literal["cuda:0", "cpu"] = "cuda:0"
     clip_batch_size: int = Field(default=4, ge=1, le=8)
-    clip_cache_dir: Path | None = None
+    clip_cache_dir: Path | None = Field(default=None, repr=False, exclude=True)
+
+    @field_validator("qdrant_url")
+    @classmethod
+    def require_service_origin(cls, url: HttpUrl) -> HttpUrl:
+        if (
+            url.username is not None
+            or url.password is not None
+            or url.path != "/"
+            or url.query is not None
+            or url.fragment is not None
+        ):
+            raise ValueError("Use a plain Qdrant HTTP(S) origin")
+        return url
 
     @field_validator("frontend_origin")
     @classmethod
@@ -79,7 +92,10 @@ class Settings(BaseSettings):
             return None
         if not str(value).strip():
             raise ValueError("a directory is required")
-        path = (ROOT / Path(value).expanduser()).resolve()
+        try:
+            path = (ROOT / Path(value).expanduser()).resolve()
+        except (OSError, RuntimeError, ValueError):
+            raise ValueError("Cannot resolve directory") from None
         if path == ROOT:
             raise ValueError("choose a separate directory")
         return path
@@ -98,10 +114,17 @@ def load_settings() -> Settings:
     try:
         return Settings()
     except ValidationError as exc:
+        # Extra dotenv keys and validator context can contain private input.
         issues = ", ".join(
-            f"{error['loc'][0].upper()} ({error['type']})"
-            for error in exc.errors(include_input=False)
+            f"{loc[0].upper()} ({error['type']})"
+            if (loc := error["loc"]) and loc[0] in Settings.model_fields
+            else "unknown setting"
+            for error in exc.errors(include_input=False, include_context=False)
         )
         raise RuntimeError(
             f"Check .env and environment variables against .env.example: {issues}"
+        ) from None
+    except (OSError, UnicodeError):
+        raise RuntimeError(
+            "Cannot read configuration. Check .env access and UTF-8 encoding."
         ) from None

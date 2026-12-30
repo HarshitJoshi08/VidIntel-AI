@@ -18,8 +18,35 @@ def create_logger(level: str) -> logging.Logger:
     return logger
 
 
+# Keep additions explicit. Never serialize arbitrary keyword arguments.
+_REQUEST_FIELDS = ("request_id", "method", "route", "status", "duration_ms")
+_EVENT_FIELDS = {
+    "app.started": (),
+    "app.stopped": (),
+    "request.completed": _REQUEST_FIELDS,
+    "request.failed": _REQUEST_FIELDS,
+    "processing.started": ("video_id",),
+    "processing.completed": ("video_id", "frames"),
+    "processing.failed": ("video_id", "error_code"),
+    "clip.out_of_memory": ("device",),
+    "clip.loaded": (
+        "model",
+        "dimension",
+        "device",
+        "requested_device",
+        "batch_size",
+        "cache_configured",
+        "dtype",
+        "normalized",
+    ),
+}
+
+
 def emit(logger: logging.Logger, event: str, level: int = logging.INFO, **fields: object) -> None:
     if logger.isEnabledFor(level):
+        if event not in _EVENT_FIELDS:
+            event = "unknown_event"
+        allowed = _EVENT_FIELDS.get(event, ())
         logger.log(
             level,
             json.dumps(
@@ -27,7 +54,7 @@ def emit(logger: logging.Logger, event: str, level: int = logging.INFO, **fields
                     "timestamp": datetime.now(UTC).isoformat(timespec="milliseconds"),
                     "level": logging.getLevelName(level),
                     "event": event,
-                    **fields,
+                    **{key: fields[key] for key in allowed if key in fields},
                 }
             ),
         )

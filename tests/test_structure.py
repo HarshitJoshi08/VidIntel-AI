@@ -16,6 +16,8 @@ class StructureTests(unittest.TestCase):
     def test_private_paths(self):
         paths = [
             ".env",
+            "backend/development.env",
+            ".env~",
             "backend/.env.local",
             "frontend/node_modules/react",
             "backend/.venv/pyvenv.cfg",

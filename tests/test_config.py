@@ -27,6 +27,60 @@ class ConfigTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(self.secret, repr(settings))
         self.assertNotIn("postgres_password", settings.model_dump())
 
+    def test_private_settings_are_omitted(self):
+        settings = Settings(
+            postgres_password=self.secret, storage_dir=self.secret, clip_cache_dir=self.secret
+        )
+        for key in ("postgres_password", "storage_dir", "clip_cache_dir", "qdrant_url"):
+            self.assertNotIn(key, settings.model_dump())
+        self.assertNotIn(self.secret, repr(settings))
+        self.assertNotIn(self.secret, settings.model_dump_json())
+        self.assertEqual(settings.storage_dir.name, self.secret)
+
+    def test_qdrant_service_origin(self):
+        os.environ["POSTGRES_PASSWORD"] = self.secret
+        for template in (
+            "http://user:{}@localhost",
+            "http://localhost/{}",
+            "http://localhost/?token={}",
+            "http://localhost/#{}",
+        ):
+            os.environ["QDRANT_URL"] = template.format(self.secret)
+            with self.assertRaisesRegex(RuntimeError, "QDRANT_URL") as caught:
+                load_settings()
+            self.assertNotIn(self.secret, str(caught.exception))
+        os.environ["QDRANT_URL"] = "http://127.0.0.1:6333"
+        self.assertEqual(load_settings().qdrant_url.port, 6333)
+
+    def test_unknown_dotenv_key_is_private(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / ".env"
+            path.write_text(f"PRIVATE_{self.secret}=unused", encoding="utf-8")
+            os.environ["POSTGRES_PASSWORD"] = self.secret
+            with (
+                patch.dict(Settings.model_config, env_file=path),
+                self.assertRaisesRegex(RuntimeError, "unknown setting") as caught,
+            ):
+                load_settings()
+            self.assertNotIn(self.secret, str(caught.exception).lower())
+
+    def test_directory_error_is_private(self):
+        os.environ["POSTGRES_PASSWORD"] = self.secret
+        with (
+            patch.object(Path, "expanduser", side_effect=OSError(self.secret)),
+            self.assertRaisesRegex(RuntimeError, "STORAGE_DIR") as caught,
+        ):
+            load_settings()
+        self.assertNotIn(self.secret, str(caught.exception))
+
+    def test_configuration_read_error_is_private(self):
+        with (
+            patch("backend.app.config.Settings", side_effect=PermissionError(self.secret)),
+            self.assertRaisesRegex(RuntimeError, "Cannot read configuration") as caught,
+        ):
+            load_settings()
+        self.assertNotIn(self.secret, str(caught.exception))
+
     def test_source_priority(self):
         with TemporaryDirectory() as folder:
             path = Path(folder) / ".env"

@@ -1327,3 +1327,38 @@ Run `python -m unittest discover -s tests -p test_foundation.py -v` from
 the repository root in the backend environment. With the stack running,
 check readiness, open the configured frontend and verify library listing,
 search, thumbnails and playback. No schema or media changes are required.
+
+## Phase 18.4 · Configuration and log privacy
+
+Keep credentials in a private local environment. Git ignores .env, .env.*
+(except .env.example), names ending in .env and the .env~ editor backup.
+Ignore rules do not protect already tracked files or old commits. Use
+`git ls-files -ci --exclude-standard` to inspect filenames without printing
+contents. If a credential was shared, rotate it at the service first.
+
+Use a plain HTTP(S) origin for QDRANT_URL. The default
+`http://127.0.0.1:6333` works unchanged. Credentials, non-root paths,
+query strings and fragments are unsupported. Check custom configurations
+before upgrading. Do not remove authentication from a protected deployment
+to make it compatible. Keep this development stack on loopback.
+
+Settings representations and Pydantic dumps omit the database password,
+Qdrant URL, storage directory and CLIP cache path. Code needing those
+values must access the settings attributes directly. Never publish full
+configuration dumps, raw exception objects or rendered Compose settings.
+Use `docker compose config --quiet` to check syntax.
+
+Application JSON logs use a field list for each event. An unregistered
+event produces unknown_event without extra fields. Register new events in
+backend/app/observability.py and use controlled values for allowed fields.
+The filter cannot scrub arbitrary text in an allowed field or control
+third-party logs. Keep Uvicorn access logging disabled as shown above.
+
+Run these checks from the repository root in the backend environment.
+They use synthetic test values and require no live credentials.
+
+```powershell
+python -m unittest discover -s tests -p test_config.py -v
+python -m unittest discover -s tests -p test_logging.py -v
+python -m unittest discover -s tests -p test_structure.py -v
+```
