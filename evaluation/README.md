@@ -227,3 +227,61 @@ versions can change file hashes. Source and license details are in
 Brick, grass, gravel, camera (Lav Varshney), horse (Andreas Preuss),
 Chelsea (Stefan van der Walt) and coffee (Rachel Michetti) are CC0.
 Rocket (SpaceX) and astronaut (NASA) are public domain.
+
+## Phase 20 timing control
+
+Run from the repository root. Use the original Phase 17 clips and a fresh
+destination outside the checkout. The generator checks the source hashes,
+reverses each 12-second clip with lossless H.264 and compares all 288 decoded
+frames per clip in reverse order. It requires FFmpeg with libx264.
+
+```powershell
+$source = "$HOME\Downloads\Phase17"
+$dest = "$HOME\Downloads\VidIntel-Timing"
+python -m scripts.timing_set $source $dest
+```
+
+For a subsequent CUDA run, follow the [testing guide](../docs/testing.md#cuda-and-retrieval)
+and pass the generated directory and `--reversed-timing` to `scripts.evaluate`.
+Keep the two timelines in separate runs. Compare the original 11 queries
+by text across runs and report the nine paraphrases and two extra negatives
+separately. The reversed set has 18 positive prompts for nine scenes and
+four negatives. Its prompts reuse the same visual subjects.
+
+The rocket moves from second 3 to 8 and the cat from 5 to 6. Two-second
+sampling from zero covers seven original scenes and all nine reversed scenes.
+Starting at one second swaps these counts. One-second sampling covers all
+nine on each timeline. These are coverage counts. Retrieval also depends
+on scores and ranking. This fixture tests timing sensitivity and cannot
+establish performance on unseen subjects or natural motion.
+
+### Windows CUDA timing results
+
+On an RTX 3050 6 GB Laptop GPU with ViT-B/32, batch 4 and balanced
+sensitivity, one-second sampling recovered both short scenes on the original
+timeline. Reversing the clips put both scenes on even seconds, where both
+intervals captured them. All sampled positive targets ranked first.
+
+| Timeline | Interval | Prompt group | Hit@1 | Negatives with hits | Median ms | P95 ms |
+| --- | ---: | --- | ---: | ---: | ---: | ---: |
+| Original | 2 s | Shared | 7/9 | 0/2 | 65.472 | 111.592 |
+| Original | 1 s | Shared | 9/9 | 0/2 | 64.000 | 98.901 |
+| Reversed | 2 s | Shared | 9/9 | 0/2 | 59.523 | 92.443 |
+| Reversed | 1 s | Shared | 9/9 | 0/2 | 65.438 | 101.274 |
+| Reversed | 2 s | Additional | 9/9 | 0/2 | 59.148 | 95.181 |
+| Reversed | 1 s | Additional | 9/9 | 0/2 | 65.476 | 106.913 |
+
+Each row summarizes 33 sequential requests across 11 prompts. Timing uses
+three requests per prompt and nearest-rank P95. Quality uses the first
+ranking per prompt. Hit@5 and Hit@10 matched Hit@1 throughout. The additional
+group covers nine paraphrases and two new negatives on the reversed clips only.
+
+Processing both clips took 2798.293, 1410.827, 1214.721 and 1380.282 ms
+in run order (original 2 s, reversed 1 s, reversed 2 s, original 1 s).
+Peak PyTorch allocations were 371.22 MiB for processing and 362.41 MiB for
+search in each run. A single run per configuration cannot establish a speedup.
+
+The default remains two seconds. One-second sampling doubled the indexed
+frames per clip from six to twelve. On longer videos it can exceed the
+10,000-sample extraction cap within the 20,000-second duration limit.
+Test long clips and events shorter than one second before changing defaults.

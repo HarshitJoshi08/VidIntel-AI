@@ -73,6 +73,12 @@ def post(api, path, **kwargs):
 
 def run(args):
     labels = json.loads((DATA / "queries.json").read_text())
+    if getattr(args, "reversed_timing", False):
+        from scripts.timing_set import labels as timing_labels
+
+        labels = timing_labels()
+        if json.loads((args.media / "queries.json").read_text(encoding="utf8")) != labels:
+            raise ValueError("Rebuild the timing set before evaluation")
     clips = {
         v: (args.media / (v + ".mp4")).read_bytes()
         for v in sorted({r["video"] for r in labels if r["video"]})
@@ -180,6 +186,8 @@ def run(args):
             round(torch.cuda.max_memory_allocated() / 2**20, 2) if gpu else None
         )
         report["quality"] = None if args.pipeline_only else evaluate(labels, rankings)
+        if getattr(args, "reversed_timing", False):
+            report["dataset"] = "reversed-timing"
         return report
 
 
@@ -188,6 +196,7 @@ if __name__ == "__main__":
     p.add_argument("media", type=Path)
     p.add_argument("--interval", type=int, choices=[1, 2], required=True)
     p.add_argument("--batch", type=int, choices=[1, 4], required=True)
+    p.add_argument("--reversed-timing", action="store_true", help="Use scripts.timing_set output")
     p.add_argument("--pipeline-only", action="store_true")
     p.add_argument("--require-cuda", action="store_true")
     p.add_argument("--output", type=Path, required=True)
