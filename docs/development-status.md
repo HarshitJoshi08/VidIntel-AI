@@ -1,5 +1,48 @@
 # VidIntel AI development status
 
+## Phase 19.10 Windows installation
+
+A fresh checkout of `a24e8e4` ran on an existing Windows development machine
+with a GeForce RTX 3050 Laptop GPU. The trial used a new Python 3.11 virtual
+environment, a separate frontend installation and the existing Docker Desktop
+and NVIDIA driver. It did not test provisioning a new Windows machine.
+
+### Database setup and recovery
+
+A separate Compose project used fresh credentials, storage and named volumes.
+PostgreSQL and Qdrant listened on loopback ports 55432 and 56333 respectively.
+The trial used a modified copy of the Compose file to avoid port conflicts.
+A second checkout alone does not isolate the default Compose project.
+
+The first startup timed out after 120 seconds. Docker later stopped responding.
+After Docker Desktop recovered, the existing containers started successfully.
+The cause of the timeout remains unknown. Alembic reached `0002_videos` and
+reported no pending schema changes. The trial began with zero videos and points.
+
+### Search and playback
+
+The FastAPI test client uploaded the evaluation clip `outdoors.mp4`. CLIP
+ViT-B/32 ran on CUDA and indexed six frames at two-second intervals.
+With balanced sensitivity, “a wall made of bricks” returned the frame at
+2 seconds first (similarity 0.26077068). The JPEG preview loaded, the first
+100 bytes matched the requested range with HTTP 206 and the complete video
+matched the uploaded bytes. This single query checks the workflow. See the
+[evaluation](../evaluation/README.md) for broader retrieval measurements.
+
+### Regression results
+
+The [five backend test groups](testing.md#full-regression) ran 166 tests.
+164 passed. Windows skipped the extraction and media link escape checks
+because the account lacked permission to create symbolic links.
+Dependency checks, Ruff lint and formatting, Biome, TypeScript and the
+production build passed. One Playwright test ran against the built frontend
+using the existing browser test environment and intercepted API responses.
+The CUDA check exercised the API separately.
+
+The trial integrity report stayed unchanged at one video and six points.
+The original library report matched the verified backup before and after
+regression with seven videos and 37 points.
+
 ## Phase 19.9 CI configuration
 
 The [workflow](../.github/workflows/ci.yml) separates backend, integration and browser checks. See [verification instructions](testing.md#github-actions).

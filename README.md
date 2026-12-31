@@ -167,7 +167,7 @@ The checker reports inconsistencies without repairing or deleting data. Back up 
 
 [GitHub Actions](docs/testing.md#github-actions) checks the backend, database integration and frontend on pushes and pull requests to `main`. CUDA recovery and retrieval benchmarks run separately on local hardware.
 
-At `23a3a45`, Linux passed all 166 backend tests. Windows passed 164 and skipped two symlink checks due to permissions. The Windows library matched the backup before and after testing. The earlier frontend build and Playwright smoke test passed.
+A [fresh Windows checkout](docs/development-status.md#phase-1910-windows-installation) at `a24e8e4` passed 164 of 166 backend tests. Windows skipped two symlink checks because the account lacked permission. The frontend build, Playwright smoke test and a separate CUDA search test passed. Linux previously passed all 166 backend tests at `23a3a45`.
 
 [Dependency advisories remain open](docs/development-status.md#phase-189-review). If preview extraction stops during decoding, see [manual recovery](docs/recovery.md#interrupted-preview-publication).
 
@@ -257,12 +257,13 @@ Phase 19 covers installation, reproducible checks and project documentation. See
 | 19.7 | Published the library, upload and search screenshots with illustrative data. |
 | 19.8 | Reorganized the README around the search workflow, setup and measured results. |
 | 19.9 | Added CPU-based CI, fresh database migrations and a Chromium smoke test. [First successful run](https://github.com/HarshitJoshi08/VidIntel-AI/actions/runs/52946698815). |
+| 19.10 | Verified a fresh Windows checkout with isolated databases, CUDA search and [regression checks](docs/development-status.md#phase-1910-windows-installation). |
 
 </details>
 
 ### Next steps
 
-The next step is a clean-clone installation test on Windows. A broader evaluation set with short events would help measure how sampling affects retrieval.
+A broader evaluation set with short events would help measure how sampling affects retrieval.
 
 ## Repository guide
 
