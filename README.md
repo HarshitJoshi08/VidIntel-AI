@@ -203,6 +203,11 @@ See [CLIP verification](docs/setup.md#embedding-service) for model checks. Build
 | [evaluation](evaluation/) | Evaluation protocol, queries and recorded results |
 | [docs](docs/) | Setup, development history and recovery instructions |
 
+## Contributing and security
+
+See the [contribution guide](CONTRIBUTING.md) for setup, testing and pull requests.
+For sensitive findings, follow the [security policy](SECURITY.md) before opening an issue.
+
 ## License and third-party materials
 
 VidIntel AI is available under the [MIT License](LICENSE), copyright
