@@ -1,0 +1,22 @@
+# Ubuntu x86-64, CPython 3.11. The base lock guards Windows-only entries.
+-r windows-base.lock
+-r requirements.txt
+-r requirements-dev.txt
+
+# CPU counterparts of the Windows CUDA wheels. No checkpoints required.
+torch @ https://download-r2.pytorch.org/whl/cpu/torch-2.11.0%2Bcpu-cp311-cp311-manylinux_2_28_x86_64.whl#sha256=8a56a8c95531ef0e454510ba8bbd9d11dc7a9000337265210b10f6bfeacdd485
+torchvision @ https://download-r2.pytorch.org/whl/cpu/torchvision-0.26.0%2Bcpu-cp311-cp311-manylinux_2_28_x86_64.whl#sha256=7fcc4584e9f2f8914f898a01437f25b16222fb0bfb3fdeba59cb1b0c640b0995
+filelock==4.7.0
+fsspec==2026.9.0
+jinja2==3.1.6
+mpmath==1.3.0
+networkx==3.6.1
+pillow==13.0.0
+setuptools==81.0.0
+sympy==1.14.0
+ftfy==6.3.1
+packaging==26.4
+regex==2026.12.25
+tqdm==4.70.2
+wcwidth==0.9.6
+clip @ git+https://github.com/openai/CLIP.git@d05afc436d78f1c48dc0dbf8e5980a9d471f35f6

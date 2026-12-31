@@ -181,3 +181,33 @@ rank one. Neither negative query returned a match. Compare the individual
 ranks as well as the totals. The median covers 33 timed requests and
 varies with hardware and load. See [evaluation notes](../evaluation/README.md)
 for the full matrix and scoring rules.
+
+## GitHub Actions
+
+The [CI workflow](../.github/workflows/ci.yml) runs on pushes to main,
+pull requests targeting main and manual dispatch. Open **Actions → CI**
+and select the run for your commit. Check all three Ubuntu jobs.
+
+| Job | What to verify |
+| --- | --- |
+| backend | Python 3.11, CPU-only PyTorch, FFmpeg, Ruff and default discovery |
+| integration | Compose readiness, migration to head, schema check and four separate service and API suites |
+| frontend | Node 24, npm ci, Biome, TypeScript, Vite and the Playwright Chromium smoke test |
+
+The [test runner](../.github/run_tests.py) fails on errors, failures,
+skips and empty groups. Open the group named for the discovery pattern
+to see individual results. A cancelled run may have been superseded by
+a newer commit. Check the commit ID before reporting a pass.
+
+The [CI requirements](../backend/requirements-ci.txt) target CPython 3.11
+on Linux x86-64. They reuse the base lock, whose Windows-only entries
+have platform markers. Keep the CLIP revision and CPU wheel versions in
+sync with the Windows pins. Never install the Linux wheels in the Windows
+environment. Both backend jobs install the CPU stack independently so
+they can run in parallel. Model calls use test doubles. CUDA, checkpoint
+downloads and live retrieval quality remain separate local checks.
+
+The integration job uses loopback ports on a disposable hosted runner,
+a separate Compose project and a generated password. The runner and its
+volumes are discarded after the job. No repository secrets are required.
+Avoid running the integration job against an existing personal library.

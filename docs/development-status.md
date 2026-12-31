@@ -1,5 +1,9 @@
 # VidIntel AI development status
 
+## Phase 19.9 CI configuration
+
+The [workflow](../.github/workflows/ci.yml) separates backend, integration and browser checks. See [verification instructions](testing.md#github-actions). The first hosted run must confirm clean installs and startup from empty volumes. Local checks used an existing CPU environment, initialized test databases and an existing frontend build.
+
 ## Phase 18 acceptance
 
 The original checkpoint is `baseline-phase18` at `684e108`. Two follow-ups
