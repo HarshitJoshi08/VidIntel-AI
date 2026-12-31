@@ -2,6 +2,7 @@
 
 **Find a moment in your local videos by describing what you remember.** Search for *a photographer using a camera on a tripod*, compare ranked previews and open the original video at the matching timestamp.
 
+[![CI](https://github.com/HarshitJoshi08/VidIntel-AI/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/HarshitJoshi08/VidIntel-AI/actions/workflows/ci.yml)
 ![Python 3.11](https://img.shields.io/badge/Python-3.11-326899)
 ![FastAPI](https://img.shields.io/badge/API-FastAPI-00796B)
 ![React and TypeScript](https://img.shields.io/badge/React-TypeScript-3056A3)
@@ -164,6 +165,8 @@ The checker reports inconsistencies without repairing or deleting data. Back up 
 
 ## Development checks
 
+[GitHub Actions](docs/testing.md#github-actions) checks the backend, database integration and frontend on pushes and pull requests to `main`. CUDA recovery and retrieval benchmarks run separately on local hardware.
+
 At `23a3a45`, Linux passed all 166 backend tests. Windows passed 164 and skipped two symlink checks due to permissions. The Windows library matched the backup before and after testing. The earlier frontend build and Playwright smoke test passed.
 
 [Dependency advisories remain open](docs/development-status.md#phase-189-review). If preview extraction stops during decoding, see [manual recovery](docs/recovery.md#interrupted-preview-publication).
@@ -253,12 +256,13 @@ Phase 19 covers installation, reproducible checks and project documentation. See
 | 19.6 | Added security reporting and contribution guidelines. |
 | 19.7 | Published the library, upload and search screenshots with illustrative data. |
 | 19.8 | Reorganized the README around the search workflow, setup and measured results. |
+| 19.9 | Added CPU-based CI, fresh database migrations and a Chromium smoke test. [First successful run](https://github.com/HarshitJoshi08/VidIntel-AI/actions/runs/52946698815). |
 
 </details>
 
 ### Next steps
 
-Planned work includes GitHub Actions checks and a clean-clone installation test. A broader evaluation set with short events would help measure how sampling affects retrieval.
+The next step is a clean-clone installation test on Windows. A broader evaluation set with short events would help measure how sampling affects retrieval.
 
 ## Repository guide
 

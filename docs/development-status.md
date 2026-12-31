@@ -2,7 +2,19 @@
 
 ## Phase 19.9 CI configuration
 
-The [workflow](../.github/workflows/ci.yml) separates backend, integration and browser checks. See [verification instructions](testing.md#github-actions). The first hosted run must confirm clean installs and startup from empty volumes. Local checks used an existing CPU environment, initialized test databases and an existing frontend build.
+The [workflow](../.github/workflows/ci.yml) separates backend, integration and browser checks. See [verification instructions](testing.md#github-actions).
+
+[GitHub Actions run 1](https://github.com/HarshitJoshi08/VidIntel-AI/actions/runs/52946698815)
+passed all three Ubuntu jobs on commit `c3ba358`.
+
+- Backend installed the Python 3.11 CPU dependencies and passed Ruff and unit discovery.
+- Integration started PostgreSQL and Qdrant on a fresh runner, applied migrations,
+  checked schema consistency and passed all four service and API groups.
+- Frontend installed from the npm lockfile, passed Biome and TypeScript,
+  built the production bundle and passed Playwright with intercepted API responses.
+
+The hosted run did not exercise Windows installation, CUDA inference or live
+retrieval quality. Those require separate checks.
 
 ## Phase 18 acceptance
 
