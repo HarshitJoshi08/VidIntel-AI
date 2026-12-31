@@ -755,16 +755,20 @@ Get-ChildItem $out
 For this MP4 expect 120 decoded frames, 640 × 360, 24 FPS and three 320 × 180
 JPEGs at 0, 2 and 4 seconds (zero-based source indices 0, 48 and 96).
 Verify against the original presentation timestamps with this short-clip check.
-Use the correct extension for other videos. Avoid collecting a long video's
+This check assumes a newly extracted MP4 with a reported container start.
+For older manifests or WebM, use the first video frame as the origin.
+Avoid collecting a long video's
 entire timestamp list in PowerShell.
 
 ```powershell
 $src = Join-Path $root "videos\$id\original.mp4"
-$probe = ffprobe -v error -select_streams V:0 -show_entries frame=best_effort_timestamp_time -of json $src | Out-String | ConvertFrom-Json
+$probe = ffprobe -v error -select_streams V:0 -show_entries format=start_time:frame=best_effort_timestamp_time -of json $src | Out-String | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0 -or $probe.frames.Count -ne $m.frame_count) { throw "Frame count mismatch" }
 $first = [double]$probe.frames[0].best_effort_timestamp_time
+if ($null -eq $probe.format.start_time) { throw "Missing container start" }
+$origin = [Math]::Min($first, [double]$probe.format.start_time)
 foreach ($f in $m.frames) {
-    $actual = [double]$probe.frames[$f.source_index].best_effort_timestamp_time - $first
+    $actual = [double]$probe.frames[$f.source_index].best_effort_timestamp_time - $origin
     if ([Math]::Abs($actual - $f.timestamp_seconds) -gt 0.000002) { throw "Timestamp mismatch" }
     if (!(Test-Path (Join-Path $out $f.filename))) { throw "Missing thumbnail" }
     Write-Output "$($f.filename) verified at $actual seconds"
@@ -1242,8 +1246,10 @@ Callers building a stream URL from a video record should use
 JavaScript template literal. Filenames never enter the route. Render the
 original display name as plain text. A user gesture may be required to play.
 Seeking is approximate and depends on container timestamps, keyframes and
-browser decoding. Videos with nonzero video start offsets or delayed tracks
-can differ from sampled times relative to the first decoded video frame.
+browser decoding. Newly processed MP4s retain positive video start delays in
+the saved timestamps. Older results can still open early on delayed tracks.
+Keep existing manifests and Qdrant points together. Editing one independently
+can cause search to reject mismatched frames.
 
 ### HTTP and storage rules
 

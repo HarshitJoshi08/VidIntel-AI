@@ -157,7 +157,7 @@ def _confirm_mp4_count(path: Path, declared: int, decoded: int, budget: Budget) 
 def _decode(path: Path, stage: Path, step: int, budget: Budget) -> tuple[int, tuple[Frame, ...]]:
     """Read frame timing incrementally. FFmpeg writes only selected JPEGs."""
     filters = (
-        "settb=AVTB,setpts=PTS-STARTPTS,showinfo@source=checksum=0,"
+        "settb=AVTB,showinfo@source=checksum=0,setpts=PTS-STARTPTS,"
         f"select='isnan(prev_selected_pts)+gt(floor(pts/{step}),floor(prev_selected_pts/{step}))',"
         "showinfo@sample=checksum=0,"
         "scale='min(320,iw)':'min(320,ih)':force_original_aspect_ratio=decrease"
@@ -196,6 +196,7 @@ def _decode(path: Path, stage: Path, step: int, budget: Budget) -> tuple[int, tu
     ]
     frames: list[Frame] = []
     count, previous = 0, -1
+    first_pts = offset = 0
     budget.remaining()
     with subprocess.Popen(
         command,
@@ -217,10 +218,21 @@ def _decode(path: Path, stage: Path, step: int, budget: Budget) -> tuple[int, tu
                     continue
                 budget.remaining()
                 kind, raw = match.groups()
-                if not raw.isdigit():
+                if not (
+                    raw.isdigit()
+                    or (kind == b"source" and raw.startswith(b"-") and raw[1:].isdigit())
+                ):
                     raise ExtractionError("invalid_timestamp")
                 pts = int(raw)
-                if pts >= budget.settings.max_video_seconds * 1_000_000:
+                # FFmpeg offsets input timestamps by the container start. Keep sampling
+                # relative to the first frame but retain a positive MP4 playback delay.
+                if kind == b"source":
+                    if count == 0:
+                        first_pts = pts
+                        if path.suffix == ".mp4":
+                            offset = max(0, first_pts)
+                    pts -= first_pts
+                if pts + offset >= budget.settings.max_video_seconds * 1_000_000:
                     raise VideoError(422, "duration_limit")
                 if kind == b"source":
                     if pts < previous:
@@ -231,9 +243,10 @@ def _decode(path: Path, stage: Path, step: int, budget: Budget) -> tuple[int, tu
                     require_space(budget.settings, stage)
                     if len(frames) >= MAX_SAMPLES:
                         raise ExtractionError("sample_limit")
-                    if pts != previous or (frames and pts / 1e6 <= frames[-1].timestamp_seconds):
+                    timestamp = (pts + offset) / 1e6
+                    if pts != previous or (frames and timestamp <= frames[-1].timestamp_seconds):
                         raise ExtractionError("invalid_timestamp")
-                    frames.append(Frame(count - 1, pts / 1e6, f"frame_{len(frames):06d}.jpg"))
+                    frames.append(Frame(count - 1, timestamp, f"frame_{len(frames):06d}.jpg"))
             status = process.wait()
             budget.remaining()
             if status != 0:

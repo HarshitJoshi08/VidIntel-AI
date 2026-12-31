@@ -133,6 +133,10 @@ already retained match, including the boundary. Skipped frames cannot suppress
 other frames. Search examines at most `min(100, 4 * limit)` candidates and
 may return fewer than requested. The request fields are unchanged.
 
+For newly processed MP4s, `timestamp_seconds` and the `playback_url` time
+fragment include any positive initial video delay. Previously indexed
+results retain their stored timestamps. Use the returned link directly.
+
 A 200 response contains an array ranked by descending cosine similarity.
 A score measures similarity, not probability. An empty array is a valid
 result. Several frames can come from one video.

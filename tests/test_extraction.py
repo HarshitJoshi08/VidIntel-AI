@@ -228,6 +228,25 @@ with patch("backend.app.extraction.cv2.imdecode", side_effect=lambda *_: os._exi
         self.assertEqual(self.path.read_bytes(), original)
         self.assertEqual(list(self.output.parent.iterdir()), [self.output])
 
+    def test_delayed_mp4_keeps_sampling_grid_and_playback_delay(self):
+        self.generate(
+            "-f",
+            "lavfi",
+            "-i",
+            "anullsrc=r=48000:cl=mono:d=6",
+            "-vf",
+            "setpts=PTS+12",
+            "-fps_mode",
+            "passthrough",
+            "-c:a",
+            "aac",
+        )
+        result = self.extract()
+        self.assertEqual([f.source_index for f in result.frames], [0, 48, 96])
+        self.assertEqual([f.timestamp_seconds for f in result.frames], [0.5, 2.5, 4.5])
+        manifest = json.loads((self.output / "manifest.json").read_text())
+        self.assertEqual([f["timestamp_seconds"] for f in manifest["frames"]], [0.5, 2.5, 4.5])
+
     def test_mp4_edit_list(self):
         self.generate("-g", "120")
         source = self.path.with_name("uncut.mp4")

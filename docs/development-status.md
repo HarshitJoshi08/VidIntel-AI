@@ -1,5 +1,23 @@
 # VidIntel AI development status
 
+## Phase 20.6 Playback timing
+
+Sampling still starts at the first decoded video frame. For new MP4 extractions,
+the manifest and index include any positive initial video offset reported by
+FFmpeg after it adjusts for container start. WebM timing is unchanged. Older
+indexes remain readable and can still open early on delayed video tracks.
+No existing manifests or points are rewritten.
+
+In the Windows Chrome 159 benchmark, a variable-rate clip with a 500 ms
+video delay matched 1 of 11 preview markers before the change and 11 of 11
+after it. Median absolute frame error fell from 583.333 ms to zero on that
+fixture. The other five fixtures matched all 46 previews in both Windows runs.
+The standalone harness opened timestamped URLs on a temporary loopback
+server and read the paused frame using a canvas. It did not exercise the
+React gallery. In two patched Linux Chromium runs, 55 and 57 of 57 frames
+matched. Two edit-list observations varied as playback advanced before
+pausing. These synthetic results do not guarantee frame-exact browser seeks.
+
 ## Phase 20.5 Optional duplicate suppression
 
 The default window is zero. On two one-second-sampled clips, a one-second
