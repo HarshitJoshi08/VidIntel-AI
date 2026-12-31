@@ -10,6 +10,8 @@ Search your local videos by describing a scene. Type **“a photographer using a
 
 ## Find a moment
 
+[See the library, upload dialog and search results](docs/screenshots/README.md) with sample data.
+
 1. **Upload** an MP4 or WebM from the library. The API validates the file, stores the original locally and registers a queued video in PostgreSQL.
 2. **Process** the video. FFmpeg samples frames every two seconds by default. The backend records measured timestamps, creates JPEG previews and indexes normalized CLIP image embeddings in Qdrant. The processing request waits for completion.
 3. **Search** completed videos across the library or filter to one video. Press Enter or click Search. Start with **Balanced**, try **Broad** for more candidates or **Strict** for fewer weak matches.
