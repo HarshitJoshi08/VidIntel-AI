@@ -35,7 +35,8 @@ class SearchTests(unittest.TestCase):
             patch("backend.app.embeddings.get_clip_service")
         ).return_value
         self.encoder.embed_texts.return_value = np.ones((1, 512), dtype=np.float32)
-        self.index = self.enterContext(patch("backend.app.frame_index.FrameIndex")).return_value
+        self.index_factory = self.enterContext(patch("backend.app.frame_index.FrameIndex"))
+        self.index = self.index_factory.return_value
         self.api = self.enterContext(TestClient(app, base_url="http://127.0.0.1:8000"))
         self.uid = uuid4()
         self.video = Video(
@@ -95,6 +96,7 @@ class SearchTests(unittest.TestCase):
             rows = self.search(limit=2, video_id=str(self.uid)).json()
         self.assertEqual([row["score"] for row in rows], [0.50])
         self.index.search.assert_called_once()
+        self.assertIs(self.index_factory.call_args.kwargs["for_search"], True)
         self.assertEqual(self.index.search.call_args.kwargs["limit"], 8)
 
     def test_rank_window(self):

@@ -1,5 +1,21 @@
 # VidIntel AI development status
 
+## Phase 20.7 Search validation
+
+Search reads the collection schema directly and checks existence separately
+only if that lookup returns HTTP 404. Each request validates the current vector
+configuration. Search cannot create collections. Processing and administrative
+commands retain their existing checks. No migration or reindexing is required.
+
+The [paired benchmark](../evaluation/README.md#search-validation-latency)
+recorded identical responses across 110 pairs. On Windows, 158 of 160 backend
+tests passed. Two link escape tests skipped because Windows denied symlink
+creation. Both passed separately on Linux. All 19 additional API, persistence
+and integration tests passed. Frontend lint and build succeeded. The browser
+smoke test passed on retry with the installed Chrome executable supplied via
+`CHROMIUM_PATH`. The library matched its backup before and after regression
+with seven videos and 37 points.
+
 ## Phase 20.6 Playback timing
 
 Sampling still starts at the first decoded video frame. For new MP4 extractions,

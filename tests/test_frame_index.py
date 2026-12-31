@@ -12,7 +12,7 @@ from uuid import uuid4
 
 import numpy as np
 from qdrant_client import QdrantClient, models
-from qdrant_client.http.exceptions import ResponseHandlingException
+from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
 
 from backend.app.config import Settings
 from backend.app.extraction import Extraction, Frame
@@ -44,6 +44,44 @@ class IndexTests(unittest.TestCase):
 
     def index(self, initialize=False):
         return FrameIndex(self.client, self.settings, self.vectors[0], initialize=initialize)
+
+    def search_index(self):
+        return FrameIndex(self.client, self.settings, self.vectors[0], for_search=True)
+
+    def test_search_revalidates_schema_without_preflight(self):
+        self.search_index()
+        self.params.vectors = models.VectorParams(size=3, distance=models.Distance.DOT)
+        with self.assertRaisesRegex(IndexFailure, "cosine"):
+            self.search_index()
+        self.assertEqual(self.client.get_collection.call_count, 2)
+        self.client.collection_exists.assert_not_called()
+        self.client.create_collection.assert_not_called()
+
+    def test_search_collection_errors(self):
+        for status, present, message in (
+            (404, False, "collection missing"),
+            (404, True, "HTTP 404"),
+            (403, False, "HTTP 403"),
+            (500, False, "HTTP 500"),
+        ):
+            with self.subTest(status=status, present=present):
+                self.client.reset_mock()
+                self.client.collection_exists.return_value = present
+                self.client.get_collection.side_effect = UnexpectedResponse(
+                    status, "error", b"private", {}
+                )
+                with self.assertRaisesRegex(IndexFailure, message) as error:
+                    self.search_index()
+                self.assertNotIn("private", str(error.exception))
+                self.assertEqual(self.client.collection_exists.call_count, int(status == 404))
+                self.client.create_collection.assert_not_called()
+
+    def test_search_cannot_initialize(self):
+        with self.assertRaises(ValueError):
+            FrameIndex(
+                self.client, self.settings, self.vectors[0], initialize=True, for_search=True
+            )
+        self.client.create_collection.assert_not_called()
 
     def test_explicit_init_measures_width(self):
         self.client.collection_exists.return_value = False

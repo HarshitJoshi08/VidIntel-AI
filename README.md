@@ -70,6 +70,8 @@ processing, press Ctrl+C in each terminal and optionally run
 
 During processing, FFmpeg samples the original video every two seconds by default. CLIP turns each preview into a normalized 512-dimensional vector. At search time, CLIP encodes the description in the same space, so the application can compare it with the stored vectors without decoding every video again.
 
+Search checks the Qdrant vector schema on every request. It uses one collection lookup before the vector query when the collection is healthy. See the [paired latency measurements](evaluation/README.md#search-validation-latency).
+
 Newly processed MP4s preserve a delayed video start in preview and playback timestamps. Existing indexes keep their saved times. See [playback timing](docs/development-status.md#phase-206-playback-timing).
 
 For brief scenes, set `ADAPTIVE_SAMPLING=true` in your local `.env` and restart the API before uploading. New videos up to 10,000 seconds use one-second intervals. Longer videos use wider intervals to stay within the sample budget. Existing videos keep their saved interval. See [sampling results and limits](docs/development-status.md#phase-203-adaptive-sampling).

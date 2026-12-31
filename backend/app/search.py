@@ -88,7 +88,7 @@ def _candidates(
     except EmbeddingError:
         raise VideoError(503, "Text embedding unavailable.") from None
     try:
-        index = FrameIndex(state.qdrant, state.settings, vector)
+        index = FrameIndex(state.qdrant, state.settings, vector, for_search=True)
         return len(vector), index.search(
             vector, video_id=body.video_id, min_score=threshold, limit=min(100, body.limit * 4)
         )

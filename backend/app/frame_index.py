@@ -68,14 +68,17 @@ class FrameIndex:
         sample: np.ndarray,
         *,
         initialize: bool = False,
+        for_search: bool = False,
     ) -> None:
+        if for_search and initialize:
+            raise ValueError("Search cannot initialize a collection.")
         self.client = client
         self.name = settings.qdrant_collection
         self.model = settings.clip_model
         self.size = len(sample)
         _vector(sample, self.size)
         with qdrant_operation("collection validation"):
-            if not client.collection_exists(self.name):
+            if not for_search and not client.collection_exists(self.name):
                 if not initialize:
                     raise IndexFailure(
                         "Frame collection missing. Run python -m scripts.frames init."
@@ -87,7 +90,19 @@ class FrameIndex:
                     ),
                 ):
                     raise IndexFailure("Qdrant did not confirm collection creation.")
-            params = client.get_collection(self.name).config.params.vectors
+            # Successful searches need only the schema lookup. Confirm absence on 404.
+            try:
+                params = client.get_collection(self.name).config.params.vectors
+            except UnexpectedResponse as exc:
+                if (
+                    for_search
+                    and exc.status_code == 404
+                    and not client.collection_exists(self.name)
+                ):
+                    raise IndexFailure(
+                        "Frame collection missing. Run python -m scripts.frames init."
+                    ) from None
+                raise
         if (
             not isinstance(params, models.VectorParams)
             or params.size != self.size

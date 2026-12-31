@@ -310,3 +310,27 @@ limited evidence about latency or unseen clips. The standalone challenge
 report has SHA-256
 `a6c1ece2facb17bb4929ead15247fbc4c10722d66e1f1e3ef1795169ddd06722`.
 The standard evaluation command runs the control queries only.
+
+## Search validation latency
+
+A local Windows 11 run on an RTX 3050 Laptop GPU compared the two validation
+paths in the same patched process. The baseline used the original existence
+check followed by the schema lookup. The candidate used the search path with
+a direct schema lookup. Both performed the same vector query.
+
+The standalone harness used FastAPI TestClient, local PostgreSQL and Qdrant,
+and two isolated clips sampled once per second. After warmup it shuffled
+11 prompts over ten rounds, alternating which path ran first for each prompt.
+Search used Balanced sensitivity, a limit of ten and duplicate suppression off.
+
+| Validation path | Median (ms) | P95 (ms) |
+| --- | ---: | ---: |
+| Existence check and schema lookup | 97.84 | 134.19 |
+| Direct schema lookup | 83.45 | 123.57 |
+
+The candidate was faster in 40 of 55 pairs in each order. Median savings
+within pairs were 14.14 ms overall, 14.31 ms with the candidate first and
+9.88 ms with the baseline first. All 110 pairs had identical response bodies.
+All nine positive controls ranked first and both negative controls returned
+no hits. These timings cover warm in-process API requests on a small fixture.
+Browser latency, concurrent traffic and larger libraries remain unmeasured.
