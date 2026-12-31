@@ -1102,6 +1102,17 @@ sensitivity now use Balanced. Filtering precedes display rounding.
 An empty HTTP 200 response array `[]` means no eligible matches cleared
 the cutoff. Sampling and model limitations can hide relevant moments.
 
+### Temporal suppression
+
+The optional backend setting `SEARCH_DUPLICATE_WINDOW_SECONDS` accepts finite,
+nonnegative seconds. Try `1` in the local .env and restart the API. Set it to
+`0` and restart to disable it. Existing videos need no reindexing.
+At one second, matches exactly one second apart compete. Frames two seconds
+apart on the default sampling grid generally remain visible. This rule can
+hide a rapid cut or retain a repeated scene separated by a longer gap.
+
+### Manual search check
+
 For a manual check, select a completed street video containing a yellow
 car. Search for “yellow car”, then “a whale underwater”. Try all three
 modes and verify the video filter stays selected. With the same query,

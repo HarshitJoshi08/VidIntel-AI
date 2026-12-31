@@ -2,6 +2,7 @@
 
 import math
 import re
+from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID, uuid5
 
@@ -139,6 +140,29 @@ def _previews(
     return found
 
 
+def _rank_matches(matches: list[Match], limit: int, window: float) -> list[Match]:
+    """Keep the strongest validated matches, comparing only against retained timestamps."""
+    if not window:
+        return sorted(matches, key=lambda item: -item.score)[:limit]
+
+    # Resolve equal scores within each video by earliest timestamp, independent of hit order.
+    ordered = sorted(matches, key=lambda m: (-m.score, m.video_id, m.timestamp_seconds, m.point_id))
+    radius = Decimal(str(window))
+    times: dict[UUID, list[Decimal]] = {}
+    kept = []
+    for match in ordered:
+        previous = times.setdefault(match.video_id, [])
+        # Decimal seconds keep fractional boundaries such as 2.1 - 1.1 inclusive.
+        timestamp = Decimal(str(match.timestamp_seconds))
+        if any(abs(timestamp - other) <= radius for other in previous):
+            continue
+        previous.append(timestamp)
+        kept.append(match)
+        if len(kept) == limit:
+            break
+    return kept
+
+
 @router.post(
     "/search",
     dependencies=[Depends(single_request("search"))],
@@ -221,7 +245,7 @@ def search(body: SearchRequest, request: Request, db: Database) -> list[Match]:
                     height=video.height,
                 )
             )
-    return sorted(matches, key=lambda item: -item.score)[: body.limit]
+    return _rank_matches(matches, body.limit, settings.search_duplicate_window_seconds)
 
 
 @router.get(

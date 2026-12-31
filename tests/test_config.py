@@ -19,6 +19,18 @@ class ConfigTests(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch.dict(os.environ, {}, clear=True))
         self.enterContext(patch.dict(Settings.model_config, env_file=None))
 
+    def test_duplicate_window(self):
+        key = "SEARCH_DUPLICATE_WINDOW_SECONDS"
+        self.assertEqual(Settings(postgres_password=self.secret).search_duplicate_window_seconds, 0)
+        for value in ("0", "0.5", "1"):
+            os.environ[key] = value
+            settings = Settings(postgres_password=self.secret)
+            self.assertEqual(settings.search_duplicate_window_seconds, float(value))
+        for value in ("-1", "nan", "inf", "invalid"):
+            os.environ[key] = value
+            with self.subTest(value=value), self.assertRaises(ValidationError):
+                Settings(postgres_password=self.secret)
+
     def test_fixed_sampling(self):
         settings = Settings(postgres_password=self.secret, frame_interval_seconds=0.75)
         self.assertFalse(settings.adaptive_sampling)

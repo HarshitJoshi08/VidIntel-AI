@@ -72,6 +72,8 @@ During processing, FFmpeg samples the original video every two seconds by defaul
 
 For brief scenes, set `ADAPTIVE_SAMPLING=true` in your local `.env` and restart the API before uploading. New videos up to 10,000 seconds use one-second intervals. Longer videos use wider intervals to stay within the sample budget. Existing videos keep their saved interval. See [sampling results and limits](docs/development-status.md#phase-203-adaptive-sampling).
 
+To reduce adjacent matches in the same video, set `SEARCH_DUPLICATE_WINDOW_SECONDS=1` and restart the API. The default is `0` (off). A short cut can disappear along with repeated frames. See [search settings](docs/setup.md#temporal-suppression).
+
 ```mermaid
 flowchart LR
     A[Video] --> B[FFmpeg previews]

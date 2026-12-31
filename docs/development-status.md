@@ -1,5 +1,14 @@
 # VidIntel AI development status
 
+## Phase 20.5 Optional duplicate suppression
+
+The default window is zero. On two one-second-sampled clips, a one-second
+window reduced repeated Balanced top-five slots from 22/41 to 4/25.
+Across the 12 positive queries, total Balanced results at limit 10 fell
+from 51 to 25. No judged target fell out of the top five in four paired
+repetitions. These clips cannot establish performance on arbitrary rapid
+cuts. See the [CUDA comparison](../evaluation/README.md#temporal-suppression-trial).
+
 ## Phase 20.3 Adaptive sampling
 
 Fixed sampling remains the default at two seconds. Set `ADAPTIVE_SAMPLING=true`

@@ -17,6 +17,7 @@ from backend.app.database import get_session
 from backend.app.frame_index import IndexFailure
 from backend.app.main import app
 from backend.app.models import Video
+from backend.app.search import _rank_matches
 
 
 class SearchTests(unittest.TestCase):
@@ -82,6 +83,43 @@ class SearchTests(unittest.TestCase):
 
     def search(self, **kwargs):
         return self.api.post("/api/search", json={"query": "  red   car\n", **kwargs})
+
+    def test_window_after_validation(self):
+        self.index.search.return_value = [
+            self.hit(0, 0.99, timestamp_seconds=0.001),
+            self.hit(0, 0.30),
+            self.hit(1, 0.50),
+        ]
+        settings = app.state.settings.model_copy(update={"search_duplicate_window_seconds": 2})
+        with patch.object(app.state, "settings", settings):
+            rows = self.search(limit=2, video_id=str(self.uid)).json()
+        self.assertEqual([row["score"] for row in rows], [0.50])
+        self.index.search.assert_called_once()
+        self.assertEqual(self.index.search.call_args.kwargs["limit"], 8)
+
+    def test_rank_window(self):
+        def hit(t, score, uid=self.uid):
+            return SimpleNamespace(video_id=uid, timestamp_seconds=t, score=score, point_id=uuid4())
+
+        early, late, adjacent = hit(3, 0.3), hit(4, 0.3), hit(5, 0.29)
+        self.assertEqual(_rank_matches([late, early], 2, 0), [late, early])
+        for pair in ([late, early], [early, late]):
+            self.assertEqual(_rank_matches([*pair, adjacent], 2, 1), [early, adjacent])
+        other = hit(3, 0.28, uuid4())
+        self.assertEqual(_rank_matches([early, late, other], 2, 1), [early, other])
+        self.assertEqual(_rank_matches([], 5, 1), [])
+
+    def test_fractional_boundary_and_rapid_cut(self):
+        def hit(t, score):
+            return SimpleNamespace(
+                video_id=self.uid, timestamp_seconds=t, score=score, point_id=uuid4()
+            )
+
+        best = hit(1.01, 0.5)
+        outside = hit(2.010001, 0.25)
+        # A distinct rapid cut is also suppressed. Time alone cannot identify scene changes.
+        rows = [hit(0.51, 0.4), best, hit(2.01, 0.3), outside]
+        self.assertEqual(_rank_matches(rows, 5, 1), [best, outside])
 
     def test_invalid_queries(self):
         for text in ["", " \t ", None, 23, "a" * 513, "x\x00y"]:

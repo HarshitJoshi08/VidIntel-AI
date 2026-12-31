@@ -285,3 +285,28 @@ The default remains two seconds. One-second sampling doubled the indexed
 frames per clip from six to twelve. On longer videos it can exceed the
 10,000-sample extraction cap within the 20,000-second duration limit.
 Test long clips and events shorter than one second before changing defaults.
+
+## Temporal suppression trial
+
+A separate Phase 20.5 CUDA harness used the original two clips, 24 indexed
+frames, ViT-B/32, batch 4 and limit 10 on a Windows RTX 3050 Laptop GPU.
+Each mode used 12 positive and 6 absent prompts, four paired repetitions
+with alternating order and the same temporary index (432 searches).
+The table compares off and one second. Rankings repeated exactly. Latencies
+use all 72 requests per setting and mode, measured through TestClient.
+Repeated slots count additional instances of a scene label within each
+positive query's first five results. The denominator counts returned slots.
+
+| Mode | Hit@5 | MRR@10 | Repeated slots | Median ms | P95 ms |
+| --- | --- | --- | --- | --- | --- |
+| Broad | 11 to 12 | 0.9306 to 0.9444 | 28/54 to 10/47 | 83.249 to 80.743 | 122.984 to 118.224 |
+| Balanced | 11 to 11 | 0.9167 to 0.9167 | 22/41 to 4/25 | 79.005 to 79.087 | 125.372 to 109.394 |
+| Strict | 8 to 8 | 0.6667 to 0.6667 | 16/26 to 2/12 | 75.493 to 80.025 | 121.646 to 115.944 |
+
+In table order, Hit@1 stayed at 11, 11 and 8 of 12. Both-scene coverage
+stayed at 2, 2 and 0 of 3. Absent prompts with hits stayed at 6, 4 and 1
+of 6. Timing varied by query. Four repetitions on reused subjects give
+limited evidence about latency or unseen clips. The standalone challenge
+report has SHA-256
+`a6c1ece2facb17bb4929ead15247fbc4c10722d66e1f1e3ef1795169ddd06722`.
+The standard evaluation command runs the control queries only.

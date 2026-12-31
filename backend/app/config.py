@@ -43,6 +43,7 @@ class Settings(BaseSettings):
         default=2, ge=MIN_INTERVAL_SECONDS, le=MAX_INTERVAL_SECONDS, allow_inf_nan=False
     )
     search_min_score: float = Field(default=0.23, ge=0, le=1, allow_inf_nan=False)
+    search_duplicate_window_seconds: float = Field(default=0, ge=0, allow_inf_nan=False)
     clip_model: Literal["ViT-B/32"] = "ViT-B/32"
     clip_device: Literal["cuda:0", "cpu"] = "cuda:0"
     clip_batch_size: int = Field(default=4, ge=1, le=8)

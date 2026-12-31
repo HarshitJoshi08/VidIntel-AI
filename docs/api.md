@@ -126,6 +126,13 @@ $hits = Invoke-RestMethod -Method Post -Uri "$base/api/search" -ContentType 'app
 $hits | Select-Object original_filename, timestamp_seconds, score
 ~~~
 
+With server-side temporal suppression enabled, equal scores sort by video UUID,
+then earlier timestamp and point UUID. Within each video the API skips a
+validated match if its timestamp falls within the configured distance of any
+already retained match, including the boundary. Skipped frames cannot suppress
+other frames. Search examines at most `min(100, 4 * limit)` candidates and
+may return fewer than requested. The request fields are unchanged.
+
 A 200 response contains an array ranked by descending cosine similarity.
 A score measures similarity, not probability. An empty array is a valid
 result. Several frames can come from one video.
