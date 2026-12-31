@@ -1,16 +1,26 @@
 # VidIntel AI
 
-Search your local videos by describing a scene. Type **“a photographer using a camera on a tripod”**, inspect the ranked previews and select a match to open the original video near that moment.
+**Find a moment in your local videos by describing what you remember.** Search for *a photographer using a camera on a tripod*, compare ranked previews and open the original video at the matching timestamp.
 
-**Phase 18 · Security and reliability** · Designed for one trusted local user. Keep services on loopback.
+![Python 3.11](https://img.shields.io/badge/Python-3.11-326899)
+![FastAPI](https://img.shields.io/badge/API-FastAPI-00796B)
+![React and TypeScript](https://img.shields.io/badge/React-TypeScript-3056A3)
+![CLIP ViT-B/32](https://img.shields.io/badge/CLIP-ViT--B%2F32-5945B5)
+[![MIT License](https://img.shields.io/badge/License-MIT-33754A)](LICENSE)
 
-[Windows setup](docs/setup.md) · [Milestones](#project-history) · [Test evidence](docs/development-status.md) · [Evaluation](evaluation/README.md) · [Backup and recovery](docs/recovery.md)
+[Install on Windows](docs/windows-install.md) · [Architecture](#how-search-works) · [Benchmarks](#evaluation-and-limitations) · [API](docs/api.md) · [Project history](#project-history)
 
-> **Local use only.** The API has no authentication. Keep the frontend, backend, PostgreSQL and Qdrant on loopback. Keep credentials in an untracked `.env` and private media, backups and model weights out of Git.
+![Balanced search for a person working with equipment returns timestamped previews of an astronaut and a photographer](docs/screenshots/search.png)
+
+*Production frontend with simulated responses. The example scores are illustrative. [Screenshot details and image credits](docs/screenshots/README.md).*
+
+> **Local use only.** The API has no user authentication. Keep all services on loopback and use trusted media. Read the [security policy](SECURITY.md) before deployment.
 
 ## Find a moment
 
-[See the library, upload dialog and search results](docs/screenshots/README.md) with sample data.
+| Browse your library | Select a video |
+| --- | --- |
+| ![Library showing three completed videos](docs/screenshots/library.png) | ![Upload dialog with an MP4 selected](docs/screenshots/upload.png) |
 
 1. **Upload** an MP4 or WebM from the library. The API validates the file, stores the original locally and registers a queued video in PostgreSQL.
 2. **Process** the video. FFmpeg samples frames every two seconds by default. The backend records measured timestamps, creates JPEG previews and indexes normalized CLIP image embeddings in Qdrant. The processing request waits for completion.
@@ -21,17 +31,22 @@ For example, the Windows test with `outdoors.mp4` ranked the photographer at **0
 
 ## Run locally on Windows
 
-For a fresh installation, follow [Windows 11 installation and first search](docs/windows-install.md). It covers prerequisites, isolated setup, migrations and a generated sample video. Check for existing Docker volumes before creating new credentials.
+For a first installation, follow the [Windows 11 guide](docs/windows-install.md) to set up Python 3.11, Node.js, Docker Desktop, FFmpeg, FFprobe and CLIP. It covers database migrations, CUDA and CPU settings, and a generated sample video. Check for existing Docker volumes before creating credentials.
 
-If something stops working, use the [Windows troubleshooting guide](docs/troubleshooting.md) before changing settings or storage.
+**Already set up?** Use the [daily startup commands](docs/windows-install.md#daily-startup) below. If a service fails, start with [troubleshooting](docs/troubleshooting.md).
 
-For an already configured checkout, run these commands from the repository root in PowerShell.
+<details>
+<summary>Start the databases, API and frontend in PowerShell</summary>
 
-**Terminal 1 — databases and API**
+Start Docker Desktop. Open two PowerShell terminals at the repository
+root. For the first session, the database startup command can safely be
+repeated with the same settings.
+
+**Terminal 1 — API**
 
 ```powershell
 docker compose up -d --wait
-docker compose ps
+if ($LASTEXITCODE -ne 0) { throw "Database startup failed" }
 $py = ".\backend\.venv\Scripts\python.exe"
 & $py -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
@@ -39,13 +54,32 @@ $py = ".\backend\.venv\Scripts\python.exe"
 **Terminal 2 — readiness and frontend**
 
 ```powershell
-Invoke-RestMethod "http://127.0.0.1:8000/api/v1/ready"
-npm.cmd --prefix frontend run dev
+$r = Invoke-RestMethod "http://127.0.0.1:8000/api/v1/ready" -ErrorAction Stop
+if (-not ($r.ready -and $r.postgres -and $r.qdrant)) { throw "API not ready" }
+npm.cmd --prefix frontend run dev -- --host localhost --port 5173 --strictPort
 ```
 
-Check that `ready`, `postgres` and `qdrant` are true. Open [the workspace](http://localhost:5173) or [the API docs](http://127.0.0.1:8000/docs). The frontend origin must match `FRONTEND_ORIGIN`. See the [upload walkthrough](docs/setup.md#upload-and-status-walkthrough).
+Open [the library](http://localhost:5173). To stop, finish any active
+processing, press Ctrl+C in each terminal and optionally run
+`docker compose stop`. Keep the database volumes and local storage together.
+
+</details>
 
 ## How search works
+
+During processing, FFmpeg samples the original video every two seconds by default. CLIP turns each preview into a normalized 512-dimensional vector. At search time, CLIP encodes the description in the same space, so the application can compare it with the stored vectors without decoding every video again.
+
+```mermaid
+flowchart LR
+    A[Video] --> B[FFmpeg previews]
+    B --> C[CLIP image encoder]
+    C --> D[(Qdrant)]
+    E[Text query] --> F[CLIP text encoder]
+    F --> D
+    D --> G[FastAPI validates matches]
+    H[(PostgreSQL)] --> G
+    G --> I[Timestamped results]
+```
 
 See the [architecture guide](docs/architecture.md) for nine diagrams tracing upload, processing, search, playback and recovery.
 
@@ -65,9 +99,98 @@ The [frame index CLI](docs/setup.md#qdrant-frame-index) embeds these previews in
 stores them in Qdrant and searches them by text across all videos or one UUID.
 The CLI can also remove a video's vectors without deleting its media.
 
+## Evaluation and limitations
+
+On the two evaluation clips, the expected moment ranked first for **7 of 9 positive queries**. Neither negative query returned a match. Two-second sampling missed the rocket and cat scenes. Short events can fall between frames, and individual images give limited evidence about motion or speech.
+
+The Windows tests used a 6 GB RTX 3050 Laptop GPU, ViT-B/32 and batches of four. In the [Phase 18.9 comparison](docs/development-status.md#cuda-comparison), each module handled 132 warm, in-process API searches across four runs.
+
+| Embedding module | Median latency | 95th percentile |
+| --- | ---: | ---: |
+| Phase 18.7 | 93.23 ms | 152.60 ms |
+| Phase 18.8 | 81.75 ms | 145.81 ms |
+
+The second process in each pair ran faster, and each module won twice. These measurements show no consistent speed advantage. The small, reused query set cannot predict retrieval quality on a larger library.
+
+<details>
+<summary>Earlier measurements, processing times and GPU memory</summary>
+
+The [evaluation guide](evaluation/README.md) covers the two test clips, [judged timestamps](evaluation/queries.json), sampling intervals and batch sizes. The Windows comparison used an RTX 3050 Laptop GPU (6 GB), PyTorch 2.11.0 with CUDA 12.8, two-second sampling and batches of four.
+
+| Measurement | Phase 17 baseline | Phase 18.2 |
+| --- | ---: | ---: |
+| Runs / timed search requests | 1 / 33 | 3 / 99 |
+| Frames per run | 12 | 12 |
+| Hit@1, Hit@5 and Hit@10 | 7/9 each | 7/9 each |
+| Negative queries returning results | 0/2 | 0/2 |
+| Outdoors processing | 927.870 ms | 801.856 ms |
+| Studio processing | 436.948 ms | 393.077 ms |
+| Median search latency | 65.962 ms | 66.365 ms |
+| P95 search latency | 107.239 ms | 133.375 ms |
+| Peak PyTorch allocation during processing | 371.22 MiB | 371.22 MiB |
+| Peak PyTorch allocation during search | 362.41 MiB | 362.41 MiB |
+
+Phase 18.2 reports median processing times across three runs and pooled warm FastAPI TestClient latencies. P95 rose in every run. A matched comparison is needed to determine why. See [detailed results](docs/development-status.md).
+
+</details>
+
+## Resource limits and recovery
+
+Each API worker accepts one upload, one search and one processing request at a time. A busy upload or search returns HTTP 429. A busy processor returns 409. See [retry guidance](docs/api.md#handle-failures).
+
+<details>
+<summary>Default limits and the read-only library check</summary>
+
+| Default | Value |
+| --- | ---: |
+| Upload size | 500 MB |
+| Video duration | 20,000 seconds |
+| Pixels per frame | 33,177,600 |
+| Samples per video | 10,000 |
+| Minimum free disk space | 256 MB |
+| Processing deadline | 900 seconds |
+
+A duration or resolution rejection (422) calls for a shorter or smaller video. For insufficient space (507), free disk space before retrying. A processing timeout (503) stops the decoder. In-flight model or database calls can exceed the deadline. See [limits and timeout behavior](docs/setup.md#phase-182--local-processing-limits).
+
+With both databases running and all writers including the API stopped, check the library from the repository root.
+
+```powershell
+.\backend\.venv\Scripts\python.exe -m scripts.check_library
+```
+
+The checker reports inconsistencies without repairing or deleting data. Back up PostgreSQL, Qdrant and local storage together. The [recovery drill](docs/recovery.md) restored seven videos and 37 points in isolation and verified search, thumbnails and streaming.
+
+</details>
+
+## Development checks
+
+At `23a3a45`, Linux passed all 166 backend tests. Windows passed 164 and skipped two symlink checks due to permissions. The Windows library matched the backup before and after testing. The earlier frontend build and Playwright smoke test passed.
+
+[Dependency advisories remain open](docs/development-status.md#phase-189-review). If preview extraction stops during decoding, see [manual recovery](docs/recovery.md#interrupted-preview-publication).
+
+Follow the [testing guide](docs/testing.md) for the five backend test groups, frontend build, Playwright smoke test and CUDA checks. Default unit discovery alone skips the separate service and API groups.
+
+<details>
+<summary>Earlier verification results by phase</summary>
+
+Phase 18.8 verified search recovery after separate PostgreSQL and Qdrant outages. On Windows, image and text inference reproduced the reference vectors after simulated second-batch failures. See [test coverage and limits](docs/development-status.md#phase-188--failure-recovery).
+
+Phase 18.7 passed 157 of 159 Windows backend tests. Two symlink checks skipped due to permissions. The [CUDA evaluation](docs/development-status.md#phase-187--concurrent-requests) reproduced all baseline ranks with a median of 56.967 ms across 33 sequential searches.
+
+Phase 18.6 passed 154 backend tests on Windows after upgrading the working environment. Two symlink tests required additional permissions. CUDA embeddings, frontend lint, the production build and Playwright passed. Library checks matched the backup for seven videos and 37 points. The [maintenance notes](docs/development-status.md) cover the remaining advisory findings.
+
+Phase 18.5 passed 156 backend tests on Linux and 154 on Windows. Windows skipped two symlink checks due to permissions. Live Windows checks verified all seven original video hashes, 21 byte ranges and 37 thumbnails. The [verification notes](docs/development-status.md) include the CUDA results and test boundaries.
+
+Phase 18.3 also passed frontend lint, TypeScript, the production build and the Playwright UI test. Phases 18.4 and 18.5 changed no frontend code.
+
+</details>
+
 ## API reference
 
-See the [local API guide](docs/api.md) for request examples, response fields and retry rules.
+The [local API guide](docs/api.md) covers all 11 operations, request examples, response fields, validation errors and byte ranges. With the backend running, open [Swagger UI](http://127.0.0.1:8000/docs).
+
+<details>
+<summary>Endpoint summary</summary>
 
 | Method | Path | Behavior |
 |---|---|---|
@@ -81,7 +204,14 @@ See the [local API guide](docs/api.md) for request examples, response fields and
 | GET | `/api/health`, `/api/v1/health` | Check liveness. |
 | GET | `/api/v1/ready` | Check PostgreSQL and Qdrant connectivity. Return 503 when unavailable. |
 
+</details>
+
 ## Project history
+
+Phase 19 covers installation, reproducible checks and project documentation. See the [verification notes](docs/development-status.md) for test environments and known limitations.
+
+<details>
+<summary>View the full development timeline</summary>
 
 | Phase | Delivered |
 | --- | --- |
@@ -110,89 +240,25 @@ See the [local API guide](docs/api.md) for request examples, response fields and
 | 18.5 | Verified file identity when opening original videos, bounded manifest and thumbnail reads, and tested byte ranges. See [media file verification](docs/setup.md#phase-185--media-file-verification). |
 | 18.6 | Added Qdrant readiness checks, bounded Docker logs, restricted container privileges and pinned Biome and Windows packaging tools. See [setup](docs/setup.md#phase-186--container-and-dependency-maintenance) and [open advisories](docs/development-status.md#phase-1866--gpu-dependency-review). |
 | 18.7 | Limited each API worker to one upload, one search and one processing request at a time. Added [retry guidance](docs/setup.md#phase-187--concurrent-requests) and handled interrupted uploads. |
-| 18.8 | Tested retries after interrupted processing, database outages and injected CUDA memory failures. Added [recovery steps](docs/recovery.md#interrupted-indexing) and guarded CUDA cache cleanup. |
+| 18.8 | Tested retries after interrupted processing, database outages and injected CUDA memory failures. Added [recovery steps](docs/recovery.md#phase-188--interrupted-indexing) and guarded CUDA cache cleanup. |
 | 18.9 | Compared CUDA performance, reviewed open advisories and verified the Windows build, tests and library integrity. See [results and limitations](docs/development-status.md#phase-189-review). |
 | 18 follow-up | Verified that rejected uploads leave no new rows or files. Retrying extraction now cleans up eligible abandoned previews. See the [acceptance checklist](docs/development-status.md#phase-18-acceptance). |
+| 19.1 | Reviewed the repository and documentation gaps. |
+| 19.2 | Completed the MIT license and documented third-party attribution and the CLIP cache. |
+| 19.3 | Added nine architecture diagrams. |
+| 19.4 | Documented Windows installation and first search. |
+| 19.5.1 | Added the testing and benchmark guide. |
+| 19.5.2 | Documented local API operations and error handling. |
+| 19.5.3 | Added Windows troubleshooting and data protection guidance. |
+| 19.6 | Added security reporting and contribution guidelines. |
+| 19.7 | Published the library, upload and search screenshots with illustrative data. |
+| 19.8 | Reorganized the README around the search workflow, setup and measured results. |
 
-## Resource limits and recovery
+</details>
 
-| Default | Value |
-| --- | ---: |
-| Upload size | 500 MB |
-| Video duration | 20,000 seconds |
-| Pixels per frame | 33,177,600 |
-| Samples per video | 10,000 |
-| Minimum free disk space | 256 MB |
-| Processing deadline | 900 seconds |
+### Next steps
 
-A duration or resolution rejection (422) calls for a shorter or smaller video. For insufficient space (507), free disk space before retrying. A processing timeout (503) stops the decoder. In-flight model or database calls can exceed the deadline. See [limits and timeout behavior](docs/setup.md#phase-182--local-processing-limits).
-
-With both databases running and processing idle, check the library from the repository root.
-
-```powershell
-.\backend\.venv\Scripts\python.exe -m scripts.check_library
-```
-
-The checker reports inconsistencies without repairing or deleting data. Back up PostgreSQL, Qdrant and local storage together. The [recovery drill](docs/recovery.md) restored seven videos and 37 points in isolation and verified search, thumbnails and streaming.
-
-## Evaluation and limitations
-
-The [evaluation guide](evaluation/README.md) covers the two test clips, [judged timestamps](evaluation/queries.json), sampling intervals and batch sizes. The Windows comparison used an RTX 3050 Laptop GPU (6 GB), PyTorch 2.11.0 with CUDA 12.8, two-second sampling and batches of four.
-
-| Measurement | Phase 17 baseline | Phase 18.2 |
-| --- | ---: | ---: |
-| Runs / timed search requests | 1 / 33 | 3 / 99 |
-| Frames per run | 12 | 12 |
-| Hit@1, Hit@5 and Hit@10 | 7/9 each | 7/9 each |
-| Negative queries returning results | 0/2 | 0/2 |
-| Outdoors processing | 927.870 ms | 801.856 ms |
-| Studio processing | 436.948 ms | 393.077 ms |
-| Median search latency | 65.962 ms | 66.365 ms |
-| P95 search latency | 107.239 ms | 133.375 ms |
-| Peak PyTorch allocation during processing | 371.22 MiB | 371.22 MiB |
-| Peak PyTorch allocation during search | 362.41 MiB | 362.41 MiB |
-
-Phase 18.2 reports median processing times across three runs and pooled warm FastAPI TestClient latencies. P95 rose in every run. A matched comparison is needed to determine why. See [detailed results](docs/development-status.md).
-
-The same nine positive and two negative queries were reused. This small test cannot establish accuracy across other libraries. The two-second samples missed the rocket and cat moments. CLIP compares individual frames with text, so it can miss brief events and cannot reliably infer motion.
-
-## Development checks
-
-Follow the [testing guide](docs/testing.md) for all five backend test groups, browser checks and CUDA evaluation.
-
-At `23a3a45`, Linux passed all 166 backend tests. Windows passed 164 and skipped two symlink checks due to permissions. The Windows library matched the backup before and after testing. The earlier frontend build and Playwright smoke test passed. Neither follow-up changed frontend code.
-
-[Dependency advisories remain open](docs/development-status.md#phase-189-review). If preview extraction stops during decoding, see [manual recovery](docs/recovery.md#interrupted-preview-publication).
-
-Phase 18.8 verified search recovery after separate PostgreSQL and Qdrant outages. On Windows, image and text inference reproduced the reference vectors after simulated second-batch failures. See [test coverage and limits](docs/development-status.md#phase-188--failure-recovery).
-
-Phase 18.7 passed 157 of 159 Windows backend tests. Two symlink checks skipped due to permissions. The [CUDA evaluation](docs/development-status.md#phase-187--concurrent-requests) reproduced all baseline ranks with a median of 56.967 ms across 33 sequential searches.
-
-Phase 18.6 passed 154 backend tests on Windows after upgrading the working environment. Two symlink tests required additional permissions. CUDA embeddings, frontend lint, the production build and Playwright passed. Library checks matched the backup for seven videos and 37 points. The [maintenance notes](docs/development-status.md) cover the remaining advisory findings.
-
-Phase 18.5 passed 156 backend tests on Linux and 154 on Windows. Windows skipped two symlink checks due to permissions. Live Windows checks verified all seven original video hashes, 21 byte ranges and 37 thumbnails. The [verification notes](docs/development-status.md) include the CUDA results and test boundaries.
-
-Phase 18.3 also passed frontend lint, TypeScript, the production build and the Playwright UI test. Phases 18.4 and 18.5 changed no frontend code.
-
-Run the standard checks from the repository root after setup.
-
-```powershell
-$py = ".\backend\.venv\Scripts\python.exe"
-& $py -m pip install -r backend/requirements-dev.txt
-& $py -m unittest discover -s tests -v
-& $py -m ruff check backend/app backend/migrations tests scripts
-& $py -m ruff format --check backend/app backend/migrations tests scripts
-npm.cmd --prefix frontend ci
-npm.cmd --prefix frontend run build
-npm.cmd --prefix frontend run lint
-docker compose config --quiet
-```
-
-Run the [read-only integration tests](docs/setup.md#service-integration-tests)
-separately with PostgreSQL and Qdrant running. Default unit discovery skips them.
-The [Phase 6 checks](docs/development-status.md#repeat-verification-on-windows) also cover PostgreSQL writes and real media uploads.
-
-See [CLIP verification](docs/setup.md#embedding-service) for model checks. Build the frontend before running `tests/ui_states.py` in a Playwright environment.
+Planned work includes GitHub Actions checks and a clean-clone installation test. A broader evaluation set with short events would help measure how sampling affects retrieval.
 
 ## Repository guide
 
