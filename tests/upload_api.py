@@ -86,6 +86,23 @@ class UploadTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(set(self.conn.scalars(ids)), before | {UUID(video_id)})
         self.assertEqual((videos / video_id / "original.mp4").read_bytes(), clip)
 
+    async def test_sampling_saved_at_upload(self):
+        clip = self.clip("mp4")
+        for enabled, expected in [(False, 2.5), (True, 1)]:
+            settings = app.state.settings.model_copy(
+                update={"adaptive_sampling": enabled, "frame_interval_seconds": 2.5}
+            )
+            with patch.object(app.state, "settings", settings):
+                result = await self.api.post(
+                    "/api/videos", files={"file": ("sample.mp4", clip, "video/mp4")}
+                )
+            self.assertEqual(result.status_code, 201, result.text)
+            self.assertEqual(result.json()["sampling_interval_seconds"], expected)
+            saved = self.conn.scalar(
+                select(Video.sampling_interval_seconds).where(Video.id == UUID(result.json()["id"]))
+            )
+            self.assertEqual(saved, expected)
+
     async def test_upload_and_browse(self) -> None:
         for ext in ("mp4", "webm"):
             data = self.clip(ext)

@@ -83,6 +83,7 @@ def upload_video(
                 shutil.copyfileobj(file.file, output, length=1024 * 1024)
             inspect_media(path, video)
             check_media(settings, video.duration_ms, video.width, video.height)
+            video.sampling_interval_seconds = settings.upload_interval(video.duration_ms)
             with session.begin():
                 session.add(video)
                 session.flush()

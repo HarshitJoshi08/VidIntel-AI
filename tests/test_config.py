@@ -19,6 +19,29 @@ class ConfigTests(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch.dict(os.environ, {}, clear=True))
         self.enterContext(patch.dict(Settings.model_config, env_file=None))
 
+    def test_fixed_sampling(self):
+        settings = Settings(postgres_password=self.secret, frame_interval_seconds=0.75)
+        self.assertFalse(settings.adaptive_sampling)
+        self.assertEqual(settings.upload_interval(12_000), 0.75)
+
+    def test_adaptive_sampling(self):
+        os.environ["ADAPTIVE_SAMPLING"] = "true"
+        settings = Settings(postgres_password=self.secret)
+        for ms, expected in [
+            (1, 1),
+            (12_000, 1),
+            (10_000_000, 1),
+            (10_000_001, 1.000001),
+            (15_000_000, 1.5),
+            (20_000_000, 2),
+            (604_800_000, 60.48),
+        ]:
+            with self.subTest(ms=ms):
+                interval = settings.upload_interval(ms)
+                self.assertEqual(interval, expected)
+                step = round(interval * 1_000_000)
+                self.assertLessEqual((ms * 1000 + step - 1) // step, 10_000)
+
     def test_template(self):
         settings = Settings(_env_file=ROOT / ".env.example", postgres_password=self.secret)
         self.assertEqual(settings.videos_dir, ROOT / "storage/videos")

@@ -7,6 +7,7 @@ from pydantic import Field, HttpUrl, SecretStr, ValidationError, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT = Path(__file__).resolve().parents[2]
+MAX_SAMPLES = 10_000
 MIN_INTERVAL_SECONDS = 1e-6
 MAX_INTERVAL_SECONDS = 1e9
 
@@ -37,6 +38,7 @@ class Settings(BaseSettings):
     min_free_disk_mb: int = Field(default=256, ge=1, le=1_000_000)
     processing_timeout_seconds: int = Field(default=900, ge=1, le=86_400)
     max_upload_mb: int = Field(default=500, gt=0)
+    adaptive_sampling: bool = False
     frame_interval_seconds: float = Field(
         default=2, ge=MIN_INTERVAL_SECONDS, le=MAX_INTERVAL_SECONDS, allow_inf_nan=False
     )
@@ -45,6 +47,13 @@ class Settings(BaseSettings):
     clip_device: Literal["cuda:0", "cpu"] = "cuda:0"
     clip_batch_size: int = Field(default=4, ge=1, le=8)
     clip_cache_dir: Path | None = Field(default=None, repr=False, exclude=True)
+
+    def upload_interval(self, duration_ms: int) -> float:
+        """Choose once per upload. Round up to FFmpeg's microsecond time base."""
+        if not self.adaptive_sampling:
+            return self.frame_interval_seconds
+        step_us = (duration_ms * 1000 + MAX_SAMPLES - 1) // MAX_SAMPLES
+        return max(1_000_000, step_us) / 1_000_000
 
     @field_validator("qdrant_url")
     @classmethod

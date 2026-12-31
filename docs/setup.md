@@ -432,6 +432,22 @@ STORAGE_DIR defaults to storage under the repository root, with videos and
 thumbnails subdirectories. Relative paths resolve from the repository root.
 Use an ignored directory or an absolute path outside the checkout. The API
 creates no directories at startup. MAX_UPLOAD_MB (decimal MB) and
+Set `ADAPTIVE_SAMPLING=true` in the local .env and restart the API to try
+duration-based sampling for new uploads. The default is false. When enabled,
+this setting overrides FRAME_INTERVAL_SECONDS. Videos up to 10,000 seconds
+use one second. Longer videos use the reported duration divided by 10,000,
+rounded up to the next whole microsecond when necessary. A 15,000-second
+video uses 1.5 seconds. This uses duration alone and can miss brief events.
+
+The upload saves the selected interval. Retries and existing records keep
+their stored values. Set ADAPTIVE_SAMPLING=false and restart to resume fixed
+intervals for future uploads. No migration or reindexing is required.
+Compared with two seconds, one second can double previews and vector counts.
+Allow for additional disk space and processing time. The decoder still
+enforces the sample cap even if metadata understates the duration. Existing
+deadlines and disk checks remain in force. The evaluation CLI always uses
+its explicit interval for reproducibility.
+
 FRAME_INTERVAL_SECONDS must be between 0.000001 and 1,000,000,000 seconds inclusive. CLIP_MODEL is ViT-B/32.
 CLIP_DEVICE accepts cuda:0 or cpu. CLIP_BATCH_SIZE accepts 1 through 8.
 CLIP_CACHE_DIR is optional. Export it in PowerShell for the standalone smoke

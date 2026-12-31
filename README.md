@@ -70,6 +70,8 @@ processing, press Ctrl+C in each terminal and optionally run
 
 During processing, FFmpeg samples the original video every two seconds by default. CLIP turns each preview into a normalized 512-dimensional vector. At search time, CLIP encodes the description in the same space, so the application can compare it with the stored vectors without decoding every video again.
 
+For brief scenes, set `ADAPTIVE_SAMPLING=true` in your local `.env` and restart the API before uploading. New videos up to 10,000 seconds use one-second intervals. Longer videos use wider intervals to stay within the sample budget. Existing videos keep their saved interval. See [sampling results and limits](docs/development-status.md#phase-203-adaptive-sampling).
+
 ```mermaid
 flowchart LR
     A[Video] --> B[FFmpeg previews]
@@ -258,12 +260,14 @@ Phase 19 covers installation, reproducible checks and project documentation. See
 | 19.8 | Reorganized the README around the search workflow, setup and measured results. |
 | 19.9 | Added CPU-based CI, fresh database migrations and a Chromium smoke test. [First successful run](https://github.com/HarshitJoshi08/VidIntel-AI/actions/runs/52946698815). |
 | 19.10 | Verified a fresh Windows checkout with isolated databases, CUDA search and [regression checks](docs/development-status.md#phase-1910-windows-installation). |
+| 20.1–20.2 | Compared sampling intervals on [original and reversed timelines](evaluation/README.md#phase-20-timing-control) with additional query wording. |
+| 20.3 | Added optional duration-based sampling for new uploads and tested the 10,000-preview limit. |
 
 </details>
 
 ### Next steps
 
-A broader evaluation set with short events would help measure how sampling affects retrieval.
+Test subsecond events and natural motion across a wider range of videos, then measure processing time and storage on longer, high-resolution clips.
 
 ## Repository guide
 

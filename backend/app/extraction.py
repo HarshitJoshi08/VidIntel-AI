@@ -15,11 +15,10 @@ from uuid import UUID
 import cv2
 import numpy as np
 
-from .config import MAX_INTERVAL_SECONDS, MIN_INTERVAL_SECONDS, Settings
+from .config import MAX_INTERVAL_SECONDS, MAX_SAMPLES, MIN_INTERVAL_SECONDS, Settings
 from .limits import Budget, VideoError, check_media, require_space
 from .staging import decoded_stage, recover_decoded
 
-MAX_SAMPLES = 10_000
 PTS = re.compile(rb"^\[showinfo@(source|sample).*?\bn:\s*\d+\s+pts:\s*(\S+)")
 
 

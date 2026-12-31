@@ -1,5 +1,50 @@
 # VidIntel AI development status
 
+## Phase 20.3 Adaptive sampling
+
+Fixed sampling remains the default at two seconds. Set `ADAPTIVE_SAMPLING=true`
+and restart the API to override `FRAME_INTERVAL_SECONDS` for new uploads.
+The API saves the interval when it validates the upload. Processing and
+retries use that value. To return to fixed sampling for future uploads,
+set the flag to false and restart. No migration or reindexing is required.
+
+### Short scenes and CUDA
+
+On Windows with an RTX 3050 Laptop GPU, the original two clips produced
+12 indexed frames at two seconds and 24 with adaptive sampling. The expected
+scene ranked first for 7 of 9 positive queries with fixed sampling and
+9 of 9 with adaptive sampling. The extra frames captured the rocket at
+3 seconds and the cat at 5 seconds. The reversed clips returned the expected
+scene first for all 18 positive prompts, including nine paraphrases.
+No negative prompt returned a match. The reversed clips reuse the same
+subjects. See the [timing comparison](../evaluation/README.md#phase-20-timing-control).
+
+Changing the flag after upload preserved the saved intervals. Repeating
+processing on completed videos left the point counts unchanged. The original
+library matched its backup after each run with seven videos and 37 points.
+
+### Extraction boundaries
+
+Linux and Windows produced the same results on synthetic 32 × 32 MP4 clips
+at one frame per second. Each accepted case produced 10,000 JPEG previews.
+The checks compared every timestamp against the first available frame in
+each interval.
+
+| Duration (s) | Interval (s) | Last timestamp (s) |
+| ---: | ---: | ---: |
+| 10,000 | 1 | 9,999 |
+| 10,001 | 1.0001 | 10,000 |
+| 15,000 | 1.5 | 14,999 |
+| 20,000 | 2 | 19,998 |
+
+The extractor rejected 20,001 seconds with `duration_limit` (422).
+These checks covered extraction only. They did not measure long-video CUDA
+indexing or high-resolution throughput. One-second sampling can double
+preview and vector counts. Disk space and processing deadlines still apply.
+
+Linux passed 152 unit tests. Windows passed 169 of 171 backend tests.
+Two symlink checks skipped because the account lacked permission.
+
 ## Phase 19.10 Windows installation
 
 A fresh checkout of `a24e8e4` ran on an existing Windows development machine

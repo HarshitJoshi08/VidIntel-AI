@@ -89,6 +89,7 @@ def run(args):
             update=dict(
                 storage_dir=folder,
                 qdrant_collection="eval_" + uuid4().hex,
+                adaptive_sampling=False,
                 frame_interval_seconds=args.interval,
                 clip_batch_size=args.batch,
                 search_min_score=0.23,
