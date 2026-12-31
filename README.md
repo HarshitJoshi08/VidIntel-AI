@@ -21,6 +21,8 @@ For example, the Windows test with `outdoors.mp4` ranked the photographer at **0
 
 For a fresh installation, follow [Windows 11 installation and first search](docs/windows-install.md). It covers prerequisites, isolated setup, migrations and a generated sample video. Check for existing Docker volumes before creating new credentials.
 
+If something stops working, use the [Windows troubleshooting guide](docs/troubleshooting.md) before changing settings or storage.
+
 For an already configured checkout, run these commands from the repository root in PowerShell.
 
 **Terminal 1 — databases and API**

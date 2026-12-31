@@ -2,6 +2,8 @@
 
 New checkout? Start with [Windows 11 installation and first search](windows-install.md). For an existing installation, use [daily startup](windows-install.md#daily-startup).
 
+For service, library, GPU or browser problems, start with [troubleshooting](troubleshooting.md).
+
 Use the [local API guide](api.md) to check readiness, submit a video and search for a moment.
 
 See the [testing guide](testing.md) for regression checks after setup.
