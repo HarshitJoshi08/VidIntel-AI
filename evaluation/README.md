@@ -334,3 +334,36 @@ within pairs were 14.14 ms overall, 14.31 ms with the candidate first and
 All nine positive controls ranked first and both negative controls returned
 no hits. These timings cover warm in-process API requests on a small fixture.
 Browser latency, concurrent traffic and larger libraries remain unmeasured.
+
+## Phase 20 real-world retrieval
+
+Standalone Windows CUDA runs at `0e1113b` used the first 24 seconds of
+[Intel sample footage](https://github.com/intel-iot-devkit/sample-videos)
+converted to 12 fps and 640 pixels wide. Each clip contributed 24 samples
+at one-second intervals. Development used `person-bicycle-car-detection`
+and `store-aisle-detection`. The held-out run added `fruit-and-vegetable-detection`
+and kept the first two clips as distractors. The six produce prompts and
+time labels were fixed before scoring the development queries.
+
+A hit requires the labeled clip and a judged sample time in the top k
+results. Each row compares suppression off with a one-second window.
+Negative counts measure queries returning any hits. Lower is better.
+
+| Mode | Development hits@5 off / on (8) | Development hits@10 off / on (8) | Development negatives with hits (4) | Held-out negatives with hits (2) |
+| --- | --- | --- | --- | --- |
+| Broad (0.20) | 7 / 8 | 8 / 8 | 4 | 2 |
+| Balanced (0.23) | 6 / 7 | 7 / 7 | 4 | 2 |
+| Strict (0.26) | 5 / 6 | 6 / 6 | 4 | 1 |
+
+All six configurations ranked four of eight development targets and four
+of four held-out targets first. Suppression left negative counts unchanged.
+At Balanced it reduced same-video result pairs within one second from 57
+to zero in development and from 17 to zero on the holdout. These counts
+measure temporal proximity, not visual identity.
+
+The best frame for a shopper bending down scored 0.2130 at 22 seconds,
+below Balanced. Broad recovered it at rank five with suppression off and
+rank three with suppression on. Strict rejected the absent bananas but
+matched an upright pineapple to a query for one lying on its side (0.3282).
+The two small sets used different candidate pools. These results support
+keeping suppression optional and do not establish a universal threshold.

@@ -112,6 +112,8 @@ The CLI can also remove a video's vectors without deleting its media.
 
 On the two evaluation clips, the expected moment ranked first for **7 of 9 positive queries**. Neither negative query returned a match. Two-second sampling missed the rocket and cat scenes. Short events can fall between frames, and individual images give limited evidence about motion or speech.
 
+With one-second sampling, the [Phase 20 regression](docs/development-status.md#phase-208-regression) recovered all nine control moments at rank one. On [separate real-world footage](evaluation/README.md#phase-20-real-world-retrieval), Balanced ranked four of eight development targets first and all four held-out targets first. It also returned results for all six queries describing absent scenes. Check the preview before relying on a match, especially for actions, counts and orientation.
+
 The Windows tests used a 6 GB RTX 3050 Laptop GPU, ViT-B/32 and batches of four. In the [Phase 18.9 comparison](docs/development-status.md#cuda-comparison), each module handled 132 warm, in-process API searches across four runs.
 
 | Embedding module | Median latency | 95th percentile |

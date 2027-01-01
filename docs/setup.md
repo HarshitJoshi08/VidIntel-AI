@@ -1115,6 +1115,19 @@ At one second, matches exactly one second apart compete. Frames two seconds
 apart on the default sampling grid generally remain visible. This rule can
 hide a rapid cut or retain a repeated scene separated by a longer gap.
 
+### Restoring the Phase 20 search defaults
+
+For a one-off comparison, select Broad or Strict in the UI and then return
+to Balanced. Strict can hide a useful result and still return a wrong one.
+See the [real-world results](../evaluation/README.md#phase-20-real-world-retrieval).
+
+If you changed backend settings, restore their previous values and restart
+the API. The project defaults are `SEARCH_MIN_SCORE=0.23` and
+`SEARCH_DUPLICATE_WINDOW_SECONDS=0`. Both apply to existing indexes.
+To restore default sampling for future uploads, use `ADAPTIVE_SAMPLING=false`
+and `FRAME_INTERVAL_SECONDS=2`. Existing uploads keep their saved interval.
+No database migration, collection reset or re-embedding is needed.
+
 ### Manual search check
 
 For a manual check, select a completed street video containing a yellow

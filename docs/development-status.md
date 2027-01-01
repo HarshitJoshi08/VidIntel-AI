@@ -1,5 +1,29 @@
 # VidIntel AI development status
 
+## Phase 20.8 Regression
+
+Windows 11 verification at `0e1113b` ran 181 tests across the repository
+and a standalone disconnect check. Of 160 backend tests, 158 passed.
+Windows denied symlink creation for the extraction and media link escape
+tests. Both passed on Linux. The 19 additional upload, persistence, service
+and processing tests passed, including rejection of malformed and oversized
+uploads, partial processing recovery and retry. The Chrome smoke test passed
+with intercepted API responses and the installed browser via `CHROMIUM_PATH`.
+
+The standalone check simulated a client disconnect during multipart upload
+through the ASGI transport. It verified HTTP 400, unchanged video IDs, no
+residual video files and a successful retry with identical bytes. A physical
+network interruption was outside this test. The library matched the backup
+before and after the run with seven videos and 37 points.
+
+Dependency checks, Ruff, frontend lint, TypeScript and the production build
+passed. [Hosted CI run 8](https://github.com/HarshitJoshi08/VidIntel-AI/actions/runs/53054629256)
+passed its backend, integration and frontend jobs. The Windows runner added
+the disconnect check and local CUDA control. At one-second sampling with
+batch size four and suppression off, all nine positive control queries ranked
+first and both negatives returned no hits. The [real-world evaluation](../evaluation/README.md#phase-20-real-world-retrieval)
+shows why these control results cannot predict precision on unfamiliar clips.
+
 ## Phase 20.7 Search validation
 
 Search reads the collection schema directly and checks existence separately
