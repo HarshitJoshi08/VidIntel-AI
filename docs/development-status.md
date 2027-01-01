@@ -1,5 +1,26 @@
 # VidIntel AI development status
 
+## Phase 21.1 Upload recovery
+
+An isolated PostgreSQL 17.12 experiment reproduced a committed video row
+whose file was removed after a simulated loss of the commit acknowledgement.
+The handler now reads the transaction ID before commit, adding one query
+to a successful upload. After a commit error it checks transaction status
+and the video UUID on a separate connection. Unresolved outcomes retain
+the file for [manual review](api.md#uncertain-upload-outcome).
+
+The patched handler passed four isolated cases with real transactions and
+injected faults. Success and lost acknowledgement returned 201 with both
+row and file. Rollback returned 503 with neither. A failed recovery lookup
+after commit returned 503 with both. These checks cover handler errors.
+Process crashes and repeated submissions remain separate risks.
+
+Windows regression recorded 182 passes and two skips across 184 tests.
+Windows denied symlink creation for the extraction and media escape checks.
+Both ran in the Linux unit suite (163 passes). The CUDA control ranked all
+nine positive targets first and returned no hits for either negative.
+Library checks matched the backup before and after regression.
+
 ## Phase 20.8 Regression
 
 Windows 11 verification at `0e1113b` ran 181 tests across the repository

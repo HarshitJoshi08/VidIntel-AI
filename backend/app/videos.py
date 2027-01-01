@@ -7,7 +7,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import select
+from sqlalchemy import Engine, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from starlette.datastructures import UploadFile
@@ -59,6 +59,22 @@ UPLOAD_BODY = {
 }
 
 
+def _upload_outcome(engine: Engine, xid: str, video_id: UUID) -> str:
+    """Only a definitive abort with no row permits removal after a commit error."""
+    try:
+        with engine.connect() as conn:
+            conn.execute(text("SET LOCAL statement_timeout = '3s'"))
+            outcome = conn.scalar(text("SELECT pg_xact_status(CAST(:xid AS xid8))"), {"xid": xid})
+            saved = conn.scalar(select(Video.id).where(Video.id == video_id))
+            if outcome == "committed" and saved == video_id:
+                return "committed"
+            if outcome == "aborted" and saved is None:
+                return "aborted"
+    except (SQLAlchemyError, OSError):
+        pass
+    return "unknown"
+
+
 @router.post(
     "",
     status_code=201,
@@ -78,6 +94,7 @@ def upload_video(
             raise VideoError(503, "Unsafe video storage directory.")
         require_space(settings, settings.videos_dir, video.file_size_bytes)
         path.parent.mkdir()
+        commit_started = False
         try:
             with path.open("xb") as output:
                 shutil.copyfileobj(file.file, output, length=1024 * 1024)
@@ -88,7 +105,18 @@ def upload_video(
                 session.add(video)
                 session.flush()
                 response = VideoInfo.model_validate(video)
+                xid = session.execute(text("SELECT pg_current_xact_id()::text")).scalar_one()
+                commit_started = True
         except Exception:
+            if commit_started:
+                # Commit can succeed even if its acknowledgement never reaches the driver.
+                outcome = _upload_outcome(request.app.state.engine, xid, response.id)
+                if outcome == "committed":
+                    return response
+                if outcome != "aborted":
+                    raise VideoError(
+                        503, "Upload outcome uncertain. Check the library before retrying."
+                    ) from None
             path.unlink(missing_ok=True)
             path.parent.rmdir()
             raise

@@ -1,6 +1,8 @@
 """Upload validation without PostgreSQL or media tools."""
 
 import unittest
+from contextlib import contextmanager, nullcontext
+from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
@@ -14,6 +16,7 @@ from backend.app.config import Settings
 from backend.app.database import get_session
 from backend.app.limits import VideoError
 from backend.app.main import app
+from backend.app.videos import _upload_outcome
 
 
 class VideoTests(unittest.IsolatedAsyncioTestCase):
@@ -73,6 +76,69 @@ class VideoTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(r.status_code, status)
                 self.assertNotIn("private", r.text)
                 self.assertFalse(list((self.root / "videos").iterdir()))
+
+    def test_upload_outcome_requires_consistent_evidence(self):
+        uid = uuid4()
+        for status, saved, expected in [
+            ("committed", uid, "committed"),
+            ("aborted", None, "aborted"),
+            ("aborted", uid, "unknown"),
+            ("committed", None, "unknown"),
+            ("committed", uuid4(), "unknown"),
+            ("in progress", None, "unknown"),
+            (None, None, "unknown"),
+        ]:
+            with self.subTest(status=status, saved=saved):
+                engine = Mock()
+                conn = Mock()
+                engine.connect.return_value = nullcontext(conn)
+                conn.scalar.side_effect = [status, saved]
+                self.assertEqual(_upload_outcome(engine, "42", uid), expected)
+
+    def test_upload_outcome_connection_error(self):
+        engine = Mock()
+        engine.connect.side_effect = SQLAlchemyError("private")
+        self.assertEqual(_upload_outcome(engine, "42", uuid4()), "unknown")
+
+    async def test_commit_exception_preserves_unconfirmed_files(self):
+        @contextmanager
+        def transaction():
+            yield
+            raise SQLAlchemyError("private")
+
+        def fill(video):
+            video.duration_ms = 1000
+            video.width = video.height = 160
+            video.uploaded_at = video.created_at = video.updated_at = datetime.now(timezone.utc)
+            video.status = "queued"
+            video.processed_frame_count = 0
+
+        for outcome, status in [("committed", 201), ("aborted", 503), ("unknown", 503)]:
+            with (
+                self.subTest(outcome=outcome),
+                patch.object(self.db, "begin", transaction),
+                patch.object(self.db, "add", side_effect=fill) as add,
+                patch.object(self.db, "execute") as execute,
+                patch("backend.app.videos.inspect_media"),
+                patch("backend.app.videos.check_media"),
+                patch("backend.app.videos._upload_outcome", return_value=outcome) as reconcile,
+            ):
+                execute.return_value.scalar_one.return_value = "42"
+                r = await self.api.post("/api/videos", files={"file": ("x.mp4", b"x", "video/mp4")})
+                self.assertEqual(r.status_code, status)
+                self.assertNotIn("private", r.text)
+                add.assert_called_once()
+                video = add.call_args.args[0]
+                reconcile.assert_called_once_with(app.state.engine, "42", video.id)
+                path = self.root / video.relative_path
+                if outcome == "aborted":
+                    self.assertFalse(path.parent.exists())
+                else:
+                    self.assertEqual(path.read_bytes(), b"x")
+                if outcome == "committed":
+                    self.assertEqual(r.json()["id"], str(video.id))
+                if outcome == "unknown":
+                    self.assertIn("before retrying", r.json()["detail"])
 
     async def test_listing(self) -> None:
         self.db.scalars = Mock(return_value=[])

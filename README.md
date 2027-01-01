@@ -147,6 +147,8 @@ Phase 18.2 reports median processing times across three runs and pooled warm Fas
 
 ## Resource limits and recovery
 
+If an upload reports an uncertain outcome, refresh the library before retrying. A second upload can create a duplicate. See [upload recovery](docs/api.md#uncertain-upload-outcome).
+
 Each API worker accepts one upload, one search and one processing request at a time. A busy upload or search returns HTTP 429. A busy processor returns 409. See [retry guidance](docs/api.md#handle-failures).
 
 <details>

@@ -38,7 +38,11 @@ flowchart TD
     M --> F["Create original under a generated video UUID"]
     F --> P["Check header, FFprobe stream and media limits"]
     P -->|Accepted| D["Commit queued video in PostgreSQL"]
-    D --> R["201 · show Process action"]
+    D -->|Acknowledged| R["201 · show Process action"]
+    D -->|Commit error| T["Check transaction status and video UUID"]
+    T -->|Committed and row present| R
+    T -->|Aborted and row absent| C
+    T -->|Unresolved| K["Keep original and return 503"]
     P -->|Rejected| C["Remove new original and its directory"]
 ```
 

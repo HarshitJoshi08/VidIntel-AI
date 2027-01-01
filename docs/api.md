@@ -202,5 +202,19 @@ available for local troubleshooting.
 | 500 or 503 | Check readiness, storage, FFmpeg, model availability and video status before retrying. |
 | 507 | Restore the configured free-space reserve without deleting library files. |
 
+### Uncertain upload outcome
+
+If `POST /api/videos` returns HTTP 503 with
+`Upload outcome uncertain. Check the library before retrying.`, pause
+automatic retries. The server kept the original because it could not
+confirm whether PostgreSQL committed the upload.
+
+1. Once the service is healthy, refresh the library or call `GET /api/videos`.
+2. Check recent entries against the filename, size and upload time. If the
+   upload is present, use that entry. A new POST creates a new UUID.
+3. If the outcome remains unclear, preserve the stored files for inspection.
+   A rolled-back transaction can leave an unregistered copy. A missing
+   entry alone does not prove that deletion is safe.
+
 Each worker admits one upload, one search and one processing request at a
 time. For automated checks see the [testing guide](testing.md).
