@@ -141,12 +141,11 @@ def _previews(
 
 
 def _rank_matches(matches: list[Match], limit: int, window: float) -> list[Match]:
-    """Keep the strongest validated matches, comparing only against retained timestamps."""
-    if not window:
-        return sorted(matches, key=lambda item: -item.score)[:limit]
-
-    # Resolve equal scores within each video by earliest timestamp, independent of hit order.
+    """Resolve exact ties for a fixed candidate set before suppression or truncation."""
     ordered = sorted(matches, key=lambda m: (-m.score, m.video_id, m.timestamp_seconds, m.point_id))
+    if not window:
+        return ordered[:limit]
+
     radius = Decimal(str(window))
     times: dict[UUID, list[Decimal]] = {}
     kept = []

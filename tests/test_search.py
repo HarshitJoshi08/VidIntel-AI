@@ -2,11 +2,12 @@
 
 import json
 import unittest
+from itertools import permutations
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
-from uuid import uuid4, uuid5
+from uuid import UUID, uuid4, uuid5
 
 import numpy as np
 from fastapi.testclient import TestClient
@@ -104,12 +105,28 @@ class SearchTests(unittest.TestCase):
             return SimpleNamespace(video_id=uid, timestamp_seconds=t, score=score, point_id=uuid4())
 
         early, late, adjacent = hit(3, 0.3), hit(4, 0.3), hit(5, 0.29)
-        self.assertEqual(_rank_matches([late, early], 2, 0), [late, early])
         for pair in ([late, early], [early, late]):
+            self.assertEqual(_rank_matches(pair, 2, 0), [early, late])
             self.assertEqual(_rank_matches([*pair, adjacent], 2, 1), [early, adjacent])
         other = hit(3, 0.28, uuid4())
         self.assertEqual(_rank_matches([early, late, other], 2, 1), [early, other])
         self.assertEqual(_rank_matches([], 5, 1), [])
+
+    def test_exact_ties_before_limit_without_suppression(self):
+        def hit(video, timestamp, point, score=0.5):
+            return SimpleNamespace(
+                video_id=UUID(int=video),
+                timestamp_seconds=timestamp,
+                point_id=UUID(int=point),
+                score=score,
+            )
+
+        tied = [hit(1, 2, 3), hit(1, 2, 4), hit(1, 3, 2), hit(2, 0, 1)]
+        stronger = hit(3, 4, 5, 0.5000000000000001)
+        for order in permutations(tied):
+            self.assertEqual(_rank_matches(list(order), 1, 0), tied[:1])
+            self.assertEqual(_rank_matches(list(order), 4, 0), tied)
+            self.assertEqual(_rank_matches([*order, stronger], 2, 0), [stronger, tied[0]])
 
     def test_fractional_boundary_and_rapid_cut(self):
         def hit(t, score):

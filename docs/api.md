@@ -126,8 +126,13 @@ $hits = Invoke-RestMethod -Method Post -Uri "$base/api/search" -ContentType 'app
 $hits | Select-Object original_filename, timestamp_seconds, score
 ~~~
 
-With server-side temporal suppression enabled, equal scores sort by video UUID,
-then earlier timestamp and point UUID. Within each video the API skips a
+The API sorts validated matches by descending score. Exact ties sort by
+ascending video UUID, timestamp and point UUID before applying the result
+limit, even when temporal suppression is off. This stabilizes the order for
+a fixed candidate set. If a tie spans the Qdrant retrieval cutoff, a different
+subset can still reach the API.
+
+With temporal suppression enabled, within each video the API skips a
 validated match if its timestamp falls within the configured distance of any
 already retained match, including the boundary. Skipped frames cannot suppress
 other frames. Search examines at most `min(100, 4 * limit)` candidates and

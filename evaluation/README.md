@@ -367,3 +367,34 @@ rank three with suppression on. Strict rejected the absent bananas but
 matched an upright pineapple to a query for one lying on its side (0.3282).
 The two small sets used different candidate pools. These results support
 keeping suppression optional and do not establish a universal threshold.
+
+## Paired Qdrant benchmark
+
+On Windows 11 with an RTX 3050 Laptop GPU (6 GB), two disposable Qdrant
+servers received the same 24 points from two clips. The API used one CUDA
+CLIP encoder, qdrant-client 1.15.1, Balanced sensitivity and limit 10.
+After 44 warm-up requests, each of 11 queries ran in ten pairs per window,
+five with each version first. All 440 measured responses matched their
+per-query, per-window controls. All nine positives ranked first and both
+negative queries returned no hits on this control set.
+
+API latency in milliseconds, measured with FastAPI TestClient
+
+| Window (s) | 1.15.5 median / p95 | 1.16.3 median / p95 | Median paired change | 1.16.3 slower |
+| --- | --- | --- | --- | --- |
+| 0 | 65.191 / 97.876 | 69.239 / 96.779 | +1.276 | 61/110 |
+| 1 | 65.987 / 108.704 | 69.669 / 100.308 | -3.345 | 45/110 |
+
+Each paired change subtracts the 1.15.5 time from the 1.16.3 time for the
+same query and window. Its median can differ in sign from the difference
+between separate medians. With suppression off, the median paired change
+was +1.109 ms when 1.15.5 ran first and +2.815 ms in reverse order.
+With a one-second window the corresponding values were -2.918 and -4.776 ms.
+
+The earlier sequential run showed a 33% increase in median latency with
+suppression off. The paired run did not reproduce that magnitude. Block
+medians varied in both directions. This small single-machine trial cannot
+establish performance equivalence or predict latency on larger collections.
+
+Local pairs.json SHA-256
+`4a3301065c51cba52f5934bec4c8a6fe4bde00c9554e70098a17c4b5d15a5d99`

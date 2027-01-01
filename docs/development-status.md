@@ -1,5 +1,21 @@
 # VidIntel AI development status
 
+## Phase 21.2 Deterministic search ranking
+
+Restarts and independent restores could reorder equal-scoring frames even
+on Qdrant 1.15.5. Search now uses the same tie-breaking rules at every
+suppression setting. The default window remains zero.
+
+An isolated 1.15.5 to 1.16.3 trial preserved 37 IDs, their payloads and all
+18,944 float32 values across seven videos. In the Balanced migration replay,
+29 of 37 raw orderings changed. After ranking, all 37 ordered top tens
+matched with both zero and one-second windows. The same checks held after
+restart and independent restore. The deployment still uses 1.15.5.
+
+Windows regression recorded 183 passes and two skips due to symlink
+permissions. Both skipped tests passed separately on Linux. See the
+[paired CUDA benchmark](../evaluation/README.md#paired-qdrant-benchmark).
+
 ## Phase 21.1 Upload recovery
 
 An isolated PostgreSQL 17.12 experiment reproduced a committed video row
